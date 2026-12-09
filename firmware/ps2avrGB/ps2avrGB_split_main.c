@@ -153,7 +153,7 @@ void delegateInitMatrixDevice(void){
 
 	// all inputs for rows
 	DDRROWS1	= 0x00;
-	DDRROWS2	&= ~(0x111111<<2); //0x00;
+	DDRROWS2	&= ~(0b111111<<2); //0x00;
 	DDRD        &= ~(1<<PIND7); // row 14
 
 	// all rows pull-up.
@@ -240,6 +240,14 @@ void delegateGetLiveMatrix(uint8_t *xCurrentMatrix, uint8_t *xIsModified){
 
 	// if there was an error
 	if (ret) {
+		// 반대쪽 절반이 응답하지 않으면 그쪽 행을 모두 뗀 상태로 만든다.
+		// 그대로 두면 케이블이 빠지는 순간 누르고 있던 키가 계속 눌린 것으로 남는다.
+		for (row=MCP_ROWS_START; row < ROWS; ++row) {
+			if (xCurrentMatrix[row] != 0) {
+				xCurrentMatrix[row] = 0;
+				*xIsModified = 1;
+			}
+		}
 		return;
 	}
 
@@ -251,10 +259,17 @@ void delegateGetLiveMatrix(uint8_t *xCurrentMatrix, uint8_t *xIsModified){
 		// set other columns hi-Z : 1
 		txdata[0] = (GPIOA);
 		txdata[1] = ( 0xFF & ~(1<<col) );
-		i2cMasterSendNI(TWI_ADDR_WRITE, 2, (u08 *)txdata);
+		ret = i2cMasterSendNI(TWI_ADDR_WRITE, 2, (u08 *)txdata);
 
 		// read row data
-		i2cMasterReceiveNI(TWI_ADDR_WRITE, 1, (u08 *)&data);
+		if (ret == I2C_OK) {
+			ret = i2cMasterReceiveNI(TWI_ADDR_WRITE, 1, (u08 *)&data);
+		}
+
+		// 전송에 실패한 열은 눌린 키가 없는 것으로 본다. (data 는 0 인 비트가 눌림)
+		if (ret != I2C_OK) {
+			data = 0xFF;
+		}
 
 		// update matrix
 		for (row=MCP_ROWS_START; row < ROWS; ++row) {

@@ -69,7 +69,7 @@ void delegateInitMatrixDevice(void){
 
 	// all inputs for rows
 	DDRROWS1	= 0x00;
-	DDRROWS2	&= ~(0x111111<<2); //0x00;
+	DDRROWS2	&= ~(0b111111<<2); //0x00;
 	DDRD        &= ~(1<<PIND7); // row 14
 
 	// all rows pull-up.
