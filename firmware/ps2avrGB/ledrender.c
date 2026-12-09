@@ -843,9 +843,11 @@ void reduceLedBrightness(uint8_t xFullLedMode){
 	if(xFullLedMode == FULL_LED_MODE1){
 		if(_ledBrightnessMax == ledBrightnessMin) return;
 
-		_ledBrightnessMax = _ledBrightnessMax - ledBrightnessStep;
-		if(_ledBrightnessMax < ledBrightnessMin){
+		// 부호 없는 값이라 빼기 전에 비교한다. (25보다 작은 값에서 빼면 241 근처로 넘어간다)
+		if(_ledBrightnessMax <= ledBrightnessMin + ledBrightnessStep){
 			_ledBrightnessMax = ledBrightnessMin;
+		}else{
+			_ledBrightnessMax = _ledBrightnessMax - ledBrightnessStep;
 		}
 		applyStaticFullLed();
 		_saved |= BV(SAVE_BIT_LED_BRITNESS_MAX);

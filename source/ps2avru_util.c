@@ -37,7 +37,7 @@ int findIndex(uint8_t xArr[], uint8_t xValue)
     매뉴얼 펑션으로 _delay_ms(1)을 ms 만큼 루프시키도록 만들어서 사용;
 */
 void __delay_ms(int n) { 
-  while (--n) { 
+  while (n-- > 0) {
    _delay_ms(1); 
  } 
 }
@@ -50,7 +50,7 @@ void setToggleOption(int xAddress, uint8_t xBit, bool xBool){
     }else{
         gOption |= (OPTION_ON<<xBit);
     }
-    eeprom_update_byte((uint8_t *)EEPROM_ENABLED_OPTION, gOption);
+    eeprom_update_byte((uint8_t *)xAddress, gOption);
 }
 
 bool getToggleOption(int xAddress, uint8_t xBit){
