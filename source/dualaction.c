@@ -9,6 +9,12 @@
 #include "keyscan.h"
 #include "hardwareinfo.h"
 #include "oddebug.h"
+#include "main.h"
+#include "enterframe.h"
+
+// 듀얼 액션 키를 이만큼 누르고 있으면 다른 키와 조합하지 않아도 조합 키로 바뀐다.
+#define DUALACTION_HOLD_MS		500		// USB: 실제 시간
+#define DUALACTION_HOLD_FRAMES	500		// PS/2: 프레임 수
 
 static uint8_t dualActionKeyIndex = 0;
 //static uint8_t _dualActionCount = 0;
@@ -30,7 +36,9 @@ void enterFrameForDualAction(void){
 	 * 듀얼액션 키가 눌려진 상태로 일정 시간 (약 0.5초?)이 유지되면 일반키가 조합되지 않아도 조합 키로 적용
 	 */
 //	if(dualActionKeyIndex > 0 && ++_autoDownCount > 500){
-	if(dualActionKeyIndex > 0 && _isCompounded == false && ++_autoDownCount > 500){
+	uint16_t gHoldMax = (INTERFACE == INTERFACE_PS2) ? DUALACTION_HOLD_FRAMES : MS_TO_FRAME_TICKS(DUALACTION_HOLD_MS);
+
+	if(dualActionKeyIndex > 0 && _isCompounded == false && (_autoDownCount += getFrameTicks()) > gHoldMax){
 		_isCompounded = true;
 		applyDualActionDownWhenIsCompounded();
 	}

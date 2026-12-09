@@ -10,11 +10,12 @@
 #include "keydownbuffer.h"
 #include "ledrender.h"
 #include "main.h"
+#include "enterframe.h"
 
 static uint8_t quickSwapMode;
 static uint8_t enabledQuickSwapCount;
-static int quickSwapCountMax;
-static int _quickSwapCount;
+static uint16_t quickSwapCountMax;
+static uint16_t _quickSwapCount;
 static void applyQuickSwap(void);
 
 void initQuickSwap(void){
@@ -22,7 +23,11 @@ void initQuickSwap(void){
 	quickSwapMode = eeprom_read_byte((uint8_t *)EEPROM_QUICK_SWAP); 
 	if(quickSwapMode == 0xFF) quickSwapMode = 0;
 		
-	quickSwapCountMax = setDelay(QUICKSWAP_COUNT_MAX);
+	if(INTERFACE == INTERFACE_PS2){
+		quickSwapCountMax = setDelay(QUICKSWAP_COUNT_MAX);	// 프레임 수
+	}else{
+		quickSwapCountMax = MS_TO_FRAME_TICKS(QUICKSWAP_HOLD_MS);	// 실제 시간
+	}
 }
 /**
 	전달되는 키인덱스를 현재 퀵스왑 형식에 맞게 변환;
@@ -68,7 +73,7 @@ static void applyQuickSwap(void) {
 
 //}
 //static void countQuickSwapEnabled(void){
-	if(enabledQuickSwapCount && ++_quickSwapCount > quickSwapCountMax){
+	if(enabledQuickSwapCount && (_quickSwapCount += getFrameTicks()) > quickSwapCountMax){
 		if(enabledQuickSwapCount == COUNT_TYPE_QUICKSWAP_ALT_GUI){
 			blinkOnce(50);
 			if((quickSwapMode & QUICKSWAP_ALT_GUI) == QUICKSWAP_ALT_GUI){			
