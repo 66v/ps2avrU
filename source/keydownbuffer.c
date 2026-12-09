@@ -11,7 +11,8 @@
 #include "dualaction.h"
 #include "oddebug.h"
 
-static uint8_t _downBuffer[DOWN_BUFFER_SIZE];
+// findIndex/delete 가 문자열처럼 다루므로 끝 표시(0) 자리를 하나 더 둔다.
+static uint8_t _downBuffer[DOWN_BUFFER_SIZE + 1];
 static uint8_t _downModifyBuffer;
 static uint8_t _downBufferIndex;
 static uint8_t _downCount;
@@ -78,7 +79,7 @@ void initKeyDownBuffer(void){
 	_downBufferIndex = 0;
 	_downModifyBuffer = 0;
 	_downCount = 0;
-	memset(_downBuffer, 0, DOWN_BUFFER_SIZE);
+	memset(_downBuffer, 0, sizeof(_downBuffer));
 }
 bool isAnyKeyDown()
 {
