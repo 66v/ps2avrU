@@ -417,6 +417,8 @@ usbMsgLen_t usbFunctionSetup(uint8_t data[8]) {
             }else if(rq->wValue.word == HID_REPORT_BOOT){
                 // boot
 //                isStart = 1;
+                // 준비 요청(GET) 없이 온 쓰기는 버린다. 이전 전송의 모드로 해석하지 않도록 먼저 초기화한다.
+                expectReport = 0;
                 if(readyForNext == NEXT_RAINBOW){
                 	data[1] = OPTION_INDEX_COLOR_RAINBOW_INIT;
                 	// init setting;
@@ -477,10 +479,13 @@ void updateQuickMacro(uint8_t *data, uint8_t len)
     {
         IsAddressHead = false;
         // 처음에는 인덱스와 ID를 제거해준다.
-        len += -2;
+        // len 은 부호 없는 값이라 2보다 작은 패킷에서 빼면 255 근처로 넘어간다.
+        if(len < 2) return;
+        len -= 2;
         data += 2;
     }
 
+    // 한 번의 전송에 여러 매크로를 이어서 쓰므로 칸 끝이 아니라 영역 끝에서 자른다.
     // quick macro의 eeprom address 범위를 넘어서지 않도록 패치
     if(quickMacroAddress >= (EEPROM_MACRO + MACRO_SIZE_MAX * MACRO_NUM))
     {
@@ -505,7 +510,9 @@ void updateQuickMacroExtra(uint8_t *data, uint8_t len)
     {
         IsAddressHead = false;
         // 처음에는 인덱스와 ID를 제거해준다.
-        len += -2;
+        // len 은 부호 없는 값이라 2보다 작은 패킷에서 빼면 255 근처로 넘어간다.
+        if(len < 2) return;
+        len -= 2;
         data += 2;
     }
 

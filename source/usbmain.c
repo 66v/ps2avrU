@@ -331,7 +331,8 @@ static void makeReportBufferSystem(uint8_t keyidx, bool xIsDown){
 }
 static uint8_t _modifiers = 0;
 static uint8_t updateNeeded = 0;
-static uint8_t reportBuffer[REPORT_KEYS];
+// append/delete/findIndex 가 문자열처럼 다루므로 끝 표시(0) 자리를 하나 더 둔다.
+static uint8_t reportBuffer[REPORT_KEYS + 1];
 static uint8_t _countOfBuffer = 0;
 
 
@@ -412,7 +413,7 @@ static uint8_t pushKeyindexBuffer(uint8_t xKeyidx, bool xIsDown){
 }
 
 static void clearReportBuffer(void){
-    memset(reportBuffer, 0, REPORT_KEYS); 
+    memset(reportBuffer, 0, sizeof(reportBuffer));
     _countOfBuffer = 0;
     _modifiers = 0;
     extraData = 0;
@@ -538,7 +539,11 @@ void usb_main(void) {
 
         }else{
             // Suspend when no SOF in 3ms-10ms(7.1.7.4 Suspending of USB1.1)
-            if (_isSuspended == false && suspendCount++ > 1000 && isReleaseAll()) {
+            // 한도에서 멈춘다. 키를 누른 채로 계속 올리면 int 가 넘친다.
+            if (_isSuspended == false && suspendCount <= 1000) {
+                ++suspendCount;
+            }
+            if (_isSuspended == false && suspendCount > 1000 && isReleaseAll()) {
                 _isSuspended = true;
 
                 sleep();

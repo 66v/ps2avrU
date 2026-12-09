@@ -17,13 +17,14 @@
 static uint8_t QUEUE[MACRO_BUFFER_SIZE];
 static int rear = 0, front = 0;
 
-static uint8_t _pressedBuffer[MACRO_PRESSED_BUFFER_SIZE] = {0};
+// append/delete/findIndex 가 문자열처럼 다루므로 끝 표시(0) 자리를 하나 더 둔다.
+static uint8_t _pressedBuffer[MACRO_PRESSED_BUFFER_SIZE + 1] = {0};
 
 void clearMacroKeyIndex(void){
 	rear = 0;
 	front = 0;
 	memset(QUEUE, 0, MACRO_BUFFER_SIZE);
-	memset(_pressedBuffer, 0, MACRO_PRESSED_BUFFER_SIZE);
+	memset(_pressedBuffer, 0, sizeof(_pressedBuffer));
 }
 // Queue operation -> push, pop
 // keyindex를 저장한다.
@@ -107,7 +108,7 @@ macro_key_t popMacroKey(void) {
 	}
 
     if(gKey.keyindex == 0) {
-        memset(_pressedBuffer, 0, MACRO_PRESSED_BUFFER_SIZE);
+        memset(_pressedBuffer, 0, sizeof(_pressedBuffer));
         return gKey;
     }
 
@@ -117,7 +118,10 @@ macro_key_t popMacroKey(void) {
         // already pressed
         delete(_pressedBuffer, gIdx);
     }else{
-        append(_pressedBuffer, gKey.keyindex);
+        // 버퍼가 가득 차면 더 기록하지 않는다. (배열 밖 쓰기 방지)
+        if(strlen((char *)_pressedBuffer) < MACRO_PRESSED_BUFFER_SIZE){
+            append(_pressedBuffer, gKey.keyindex);
+        }
         gKey.mode = MACRO_KEY_DOWN;
     }
 
@@ -134,7 +138,7 @@ bool isEmptyMacroKeyIndex(void) {
 
 // 새로운 매크로 시작전에 초기화;
 void clearMacroPressedBuffer(void){
-    if(isEmptyMacroKeyIndex()) memset(_pressedBuffer, 0, MACRO_PRESSED_BUFFER_SIZE);
+    if(isEmptyMacroKeyIndex()) memset(_pressedBuffer, 0, sizeof(_pressedBuffer));
 }
 
 // 현재 매크로가 진행중인지 확인, 
@@ -146,7 +150,7 @@ bool isActiveMacro(void)
 
 const char * toString(uint8_t xInt)
 {        
-    static char gStr[3]; 
+    static char gStr[4];    // "255" + 끝 표시
     itoa(xInt, gStr, 10);
     return gStr;
 }

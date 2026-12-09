@@ -36,7 +36,8 @@
 
 static uint8_t _macroIndex;
 static uint8_t _macroBufferIndex;
-static uint8_t _macroPressedBuffer[MACRO_TOTAL_SIZE_MAX_HALF];
+// append/delete/findIndex 가 문자열처럼 다루므로 끝 표시(0) 자리를 하나 더 둔다.
+static uint8_t _macroPressedBuffer[MACRO_TOTAL_SIZE_MAX_HALF + 1];
 static uint8_t _macroInputBuffer[MACRO_TOTAL_SIZE_MAX];
 
 static uint8_t _macroDownCount = 0;
@@ -80,15 +81,14 @@ static void pushCharacter(char *xStr)
 void printString(const char *xString)
 {
 	char c;
-	char gChar[1];
 	uint8_t i;
 	// DEBUG_PRINT(("printString len : %d string : %s \n", strlen(xString), xString));
     for (i = 0; i < strlen(xString); i++) {
         c = xString[i];
         // DEBUG_PRINT(("i = %d, %c ", i, c));
-        sprintf(gChar, "%c", c);
-    	pushCharacter(gChar);
-    	
+        // pushCharacter 는 첫 글자만 읽는다.
+    	pushCharacter(&c);
+
     }
 }
 
@@ -150,9 +150,9 @@ void saveMacro(void){
 //}
 
 static void resetMacroInput(void){	
-	memset(_macroInputBuffer, 0, MACRO_TOTAL_SIZE_MAX);
+	memset(_macroInputBuffer, 0, sizeof(_macroInputBuffer));
 	_macroBufferIndex = 0;
-	memset(_macroPressedBuffer, 0, MACRO_TOTAL_SIZE_MAX);
+	memset(_macroPressedBuffer, 0, sizeof(_macroPressedBuffer));
 	_macroDownCount = 0;
 }
 
