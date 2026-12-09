@@ -11,6 +11,9 @@
 	#define QUICKSWAP_COUNT_MAX 5000
 #endif
 
+// USB 에서는 실제 시간으로 잰다. QUICKSWAP_COUNT_MAX 는 PS/2 의 프레임 수로만 쓴다.
+#define QUICKSWAP_HOLD_MS		5000
+
 #define COUNT_TYPE_QUICKSWAP_ALT_GUI 	2
 #define QUICKSWAP_ALT_GUI				(1 << 0) 	// bit index for eeprom write
 #define QUICKSWAP_CAPS_LCTRL			(1 << 1) 	// bit index for eeprom write

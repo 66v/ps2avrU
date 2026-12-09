@@ -498,9 +498,14 @@ void usb_main(void) {
     setUpdateDriver(&updateUsb);
     clearReportBuffer();
 
+    // 누르고 있는 시간을 재는 용도로 timer0 을 F_CPU/1024 로 돌린다. 인터럽트는 켜지 않는다.
+    // (USB 모드에서는 timer0 을 다른 곳에 쓰지 않는다)
+    TCCR0 = (1<<CS02)|(1<<CS00);
+    uint8_t _prevFrameTimer = TCNT0;
+
     sei();
 
-#if USB_COUNT_SOF    
+#if USB_COUNT_SOF
     bool _isSuspended = false;
     int suspendCount = 0;
 #endif
@@ -610,6 +615,13 @@ void usb_main(void) {
                 _ledInitState = INIT_LED_INDEX_COMPLETE;
                 // for windows
 
+            }
+
+            // 프레임 사이에 흐른 시간을 timer0 카운트로 잰다. (8비트 차이라 넘침은 저절로 처리된다)
+            {
+                uint8_t gNow = TCNT0;
+                setFrameTicks((uint8_t)(gNow - _prevFrameTimer));
+                _prevFrameTimer = gNow;
             }
 
             // ps2avrU loop, must be after scan matrix;
