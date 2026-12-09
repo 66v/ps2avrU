@@ -99,9 +99,10 @@ macro_key_t popMacroKey(void) {
 
 		clearRepeat();
 
-        readCustomMacroAt(gKey.keyindex - KEY_CST_MAC1);
-
+        // 비어 있는 매크로면 readCustomMacroAt 안에서 반복 표시를 지운다. 그 뒤에 켜면 표시가 남는다.
 		_isRepeat = true;
+
+        readCustomMacroAt(gKey.keyindex - KEY_CST_MAC1);
 
 		gKey.keyindex = 0;
 		return gKey;

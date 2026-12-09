@@ -37,6 +37,7 @@ static uint8_t currentMatrix[ROWS];  ///< contains current state of the keyboard
 /* ------------------------------------------------------------------------- */
 #define DEBOUNCE_VALUE_DEFAULT  10
 #define DEBOUNCE_MIN            1
+#define DEBOUNCE_VALUE_MAX      100     // 클라이언트는 1~10 을 보낸다.
 static uint8_t DEBOUNCE_VALUE;
 static uint8_t debounce;
 static bool _isReleaseAll = true;
@@ -74,6 +75,10 @@ uint8_t getDebounceValue(void)
 
 void setDebounceValue(uint8_t xDebounceValue)
 {
+    // 호스트가 보낸 값을 그대로 쓰지 않는다. 255 는 더하면 0 이 되어 디바운스가 꺼지고,
+    // 254 는 0xFF 로 저장되어 다음 부팅 때 "설정 안 됨"으로 읽힌다.
+    if(xDebounceValue > DEBOUNCE_VALUE_MAX) xDebounceValue = DEBOUNCE_VALUE_MAX;
+
     DEBOUNCE_VALUE = xDebounceValue + DEBOUNCE_MIN;
     eeprom_update_byte((uint8_t *)EEPROM_DEBOUNCE_VALUE, DEBOUNCE_VALUE);
     debounce = DEBOUNCE_VALUE + 3;

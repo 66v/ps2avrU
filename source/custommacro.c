@@ -111,8 +111,26 @@ static bool isOverSize(void)
     }
 }
 
-static void pushNextKeyIndex(void){
+// _countForMs 는 timer2 인터럽트가 올리는 16비트 값이라, 읽고 쓸 때 인터럽트를 잠깐 막는다.
+// (막지 않으면 아래 바이트가 넘어가는 순간에 읽어 최대 255 큰 값을 얻는다)
+static int getCountForMs(void){
+    int gCount;
+    uint8_t gSreg = SREG;
+    cli();
+    gCount = _countForMs;
+    SREG = gSreg;
+    return gCount;
+}
+
+static void clearCountForMs(void){
+    uint8_t gSreg = SREG;
+    cli();
     _countForMs = 0;
+    SREG = gSreg;
+}
+
+static void pushNextKeyIndex(void){
+    clearCountForMs();
     _customMacroDelay = 0;
 
     uint8_t gKeyindex;
@@ -173,7 +191,7 @@ void enterFrameForCustomMacro(void){
     // timer는 최소한의 시간 체크용도로만 사용하고, 나머지 처리는 메인 loop에서 한다.
     if(_isActiveCustomMacro) {
         // DBG1(0x01, (uchar *)&_countForMs, 5);
-        if(_countForMs >= _customMacroDelay){
+        if(getCountForMs() >= _customMacroDelay){
             pushNextKeyIndex();
         }
     }

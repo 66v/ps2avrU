@@ -446,7 +446,7 @@ usbMsgLen_t usbFunctionSetup(uint8_t data[8]) {
                 return USB_NO_MSG; // Call usbFunctionWrite with data
             }
         } else if (rq->bRequest == USBRQ_HID_GET_IDLE) {
-            usbMsgPtr = idleRate;
+            usbMsgPtr = (usbMsgPtr_t)&idleRate;
 //            DBG1(0x71, (uchar *)&idleRate, 1);
             return 1;
         } else if (rq->bRequest == USBRQ_HID_SET_IDLE) {
@@ -457,12 +457,12 @@ usbMsgLen_t usbFunctionSetup(uint8_t data[8]) {
 //            DBG1(0x70, (uchar *)&idleRate, 1);
 
         } else if (rq->bRequest == USBRQ_HID_GET_PROTOCOL) {
-            if (rq->wValue.bytes[1] < 1) {
-                protocolVer = rq->wValue.bytes[1];
-            }
-        } else if(rq->bRequest == USBRQ_HID_SET_PROTOCOL) {
-            usbMsgPtr = protocolVer;
+            // 두 요청의 처리가 서로 바뀌어 있었고, 값 대신 주소를 넣어야 했다.
+            usbMsgPtr = (usbMsgPtr_t)&protocolVer;
             return 1;
+        } else if(rq->bRequest == USBRQ_HID_SET_PROTOCOL) {
+            // wValue 아래 바이트: 0 = boot protocol, 1 = report protocol
+            protocolVer = rq->wValue.bytes[0] & 0x01;
         }
     } else {        
         // no vendor specific requests implemented
