@@ -55,7 +55,7 @@ static void applyQuickSwap(void) {
 
 	if(gModi != prevModifier) {
 
-        if(gModi == (MODI_RSHIFT|MODI_LALT|MODI_LGUI) || gModi == (MODI_RSHIFT|MODI_RALT|MODI_RGUI) || gModi == (MODI_RSHIFT|MODI_LALT|MODI_RGUI) || gModi == (MODI_RSHIFT|MODI_LALT|MODI_LGUI)){	// ALT + GUI + R SHIFT
+        if(gModi == (MODI_RSHIFT|MODI_LALT|MODI_LGUI) || gModi == (MODI_RSHIFT|MODI_RALT|MODI_RGUI) || gModi == (MODI_RSHIFT|MODI_LALT|MODI_RGUI) || gModi == (MODI_RSHIFT|MODI_RALT|MODI_LGUI)){	// ALT + GUI + R SHIFT
             _quickSwapCount = 0;
             enabledQuickSwapCount = COUNT_TYPE_QUICKSWAP_ALT_GUI;
         }else{
