@@ -304,7 +304,8 @@ static bool _systemHasChanged = false;
 static uint16_t systemData = 0;
 
 static void makeReportBufferExtra(uint8_t keyidx, bool xIsDown){
-    if(keyidx > KEY_Multimedia && keyidx < KEY_Multimedia_end){
+    // 전원/절전/깨우기 키는 시스템 리포트로만 보낸다. (makeReportBufferSystem)
+    if(keyidx > KEY_WAKE && keyidx < KEY_Multimedia_end){
 
         _extraHasChanged = true;
 

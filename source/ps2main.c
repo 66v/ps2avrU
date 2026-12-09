@@ -191,7 +191,8 @@ static uint8_t pushKeyCode(uint8_t keyidx, bool isDown)
 {
     if(keyidx == KEY_NONE) return 0;
 
-    if(keyidx >= KEY_MAX) return 0;
+    // keycode_set2 와 KFLA 는 NUM_KEY 칸이다. 그 뒤의 번호는 표 밖을 읽는다.
+    if(keyidx >= NUM_KEY) return 0;
 
     DBG1(0x20, (uchar *)&keyidx, 2);
 
