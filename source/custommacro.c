@@ -17,15 +17,16 @@
 // #define TICKS_PER_SEC                    1000             // (1/1000)초
 #define CUSTOMMACRO_TIMER_COUNT_START   6   //256 - (F_CPU / TICKS_PER_SEC / 64)
 
-#define COUNT_FOR_100_MS                75  //F_CPU / 10 / (256-CUSTOMMACRO_TIMER_COUNT_START) / 64
-
-// 퀵 매크로의 쉼 0.5초에 해당하는 타이머 횟수.
 // 타이머2는 분주비 32 로 돌고(startTimerCustomMacro) 250 을 세면 넘친다. 12MHz 에서 1초에 1500번이다.
-// COUNT_FOR_100_MS 는 분주비 64 를 기준으로 계산된 값이라 실제로는 0.05초가 된다(K-06).
-// 커스텀 매크로의 딜레이를 바꾸지 않으려고 그 값은 그대로 두고, 퀵 매크로는 실제 분주비로 계산한다.
-#define COUNT_FOR_HALF_SECOND           (F_CPU / 32 / (256 - CUSTOMMACRO_TIMER_COUNT_START) / 2)
-// 12000000 / 10 / 250 / 64
-// 16000000 / 10 / 250 / 64
+#define TIMER_OVERFLOWS_PER_SEC         (F_CPU / 32 / (256 - CUSTOMMACRO_TIMER_COUNT_START))
+
+// 커스텀 매크로 딜레이 0.1초에 해당하는 타이머 횟수. 12MHz 에서 150 이다.
+// 1.5.x 까지는 75 였다. 분주비 64 를 기준으로 계산한 값이라 딜레이가 설정의 절반(0.1초 → 0.05초)으로
+// 동작했다(K-06). 클라이언트가 0.1초 단위로 보여 주는 값과 같아지도록 실제 분주비로 계산한다.
+#define COUNT_FOR_100_MS                (TIMER_OVERFLOWS_PER_SEC / 10)
+
+// 퀵 매크로의 쉼 0.5초에 해당하는 타이머 횟수. 12MHz 에서 750 이다.
+#define COUNT_FOR_HALF_SECOND           (TIMER_OVERFLOWS_PER_SEC / 2)
 
 static uint8_t _currentMacroIndex = 255;
 static bool _isActiveCustomMacro = false;
