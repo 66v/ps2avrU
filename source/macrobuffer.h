@@ -27,6 +27,8 @@ typedef struct {
 void pushMacroKeyIndex(uint8_t item);
 uint8_t popMacroKeyIndex(void);
 bool isEmptyMacroKeyIndex(void);
+// 매크로 버퍼에 더 넣을 수 있는 키의 수.
+uint8_t getMacroKeyIndexRoom(void);
 void clearMacroKeyIndex(void);
 bool isRepeat(void);
 void stopRepeat(void);
