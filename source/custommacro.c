@@ -12,21 +12,33 @@
 #include "timerinclude.h"
 #include "ledrender.h"
 #include "oddebug.h"
+#include "quickmacro.h"
 
 // #define TICKS_PER_SEC                    1000             // (1/1000)초
 #define CUSTOMMACRO_TIMER_COUNT_START   6   //256 - (F_CPU / TICKS_PER_SEC / 64)
 
 #define COUNT_FOR_100_MS                75  //F_CPU / 10 / (256-CUSTOMMACRO_TIMER_COUNT_START) / 64
+
+// 퀵 매크로의 쉼 0.5초에 해당하는 타이머 횟수.
+// 타이머2는 분주비 32 로 돌고(startTimerCustomMacro) 250 을 세면 넘친다. 12MHz 에서 1초에 1500번이다.
+// COUNT_FOR_100_MS 는 분주비 64 를 기준으로 계산된 값이라 실제로는 0.05초가 된다(K-06).
+// 커스텀 매크로의 딜레이를 바꾸지 않으려고 그 값은 그대로 두고, 퀵 매크로는 실제 분주비로 계산한다.
+#define COUNT_FOR_HALF_SECOND           (F_CPU / 32 / (256 - CUSTOMMACRO_TIMER_COUNT_START) / 2)
 // 12000000 / 10 / 250 / 64
 // 16000000 / 10 / 250 / 64
 
 static uint8_t _currentMacroIndex = 255;
 static bool _isActiveCustomMacro = false;
+// 재생 중인 매크로가 퀵 매크로의 새 형식(1.6.0)인가. 그렇다면 _currentMacroIndex 는 칸이 넘칠 때마다 1씩 는다.
+static bool _isQuickMacroV2 = false;
+// 쉼을 시작하기 전에, 앞서 넣은 키가 모두 나가기를 기다리는 중인가.
+static bool _isWaitingForEmptyQueue = false;
 static int _customMacroDelay;
 static int macroCounter;
 volatile int _countForMs;
 
 static void pushNextKeyIndex(void);
+static void pushNextQuickMacroStep(void);
 static void timerActionCustomMacro(void);
 static void startTimerCustomMacro(void);
 static void stopTimerCustomMacro(void);
@@ -71,6 +83,10 @@ bool hasCustomMacroAt(uint8_t xMacroIndex){
     }else{
         gKeyidx = pgm_read_byte((uint8_t*)CUSTOM_MACRO_ADDRESS+(CUSTOM_MACRO_SIZE_MAX * xMacroIndex));
     }
+    // 앞 칸에서 이어 쓴 칸은 그 칸의 키로 재생하지 않는다.
+    if(xMacroIndex >= CUSTOM_MACRO_NUM && gKeyidx == QUICK_MACRO_HEAD_CONTINUE){
+        return false;
+    }
     // 매크로의 첫번째 byte의 값이 있는지 확인;
     if(gKeyidx > 0 && gKeyidx < 255){
         return true;
@@ -87,6 +103,12 @@ void readCustomMacroAt(uint8_t xMacroIndex){
     _currentMacroIndex = xMacroIndex;
     _customMacroDelay = 0;
     macroCounter = 0;
+    _isWaitingForEmptyQueue = false;
+    _isQuickMacroV2 = xMacroIndex >= CUSTOM_MACRO_NUM
+        && readQuickMacroByte(xMacroIndex - CUSTOM_MACRO_NUM, 0) == QUICK_MACRO_HEAD_START;
+    if(_isQuickMacroV2){
+        macroCounter = 1;   // 머리표 다음부터 읽는다.
+    }
 
     pushNextKeyIndex();
 
@@ -95,6 +117,8 @@ void readCustomMacroAt(uint8_t xMacroIndex){
 
 void closeCustomMacro(void){
     _isActiveCustomMacro = false;
+    _isQuickMacroV2 = false;
+    _isWaitingForEmptyQueue = false;
     stopTimerCustomMacro();
 }
 
@@ -132,6 +156,11 @@ static void clearCountForMs(void){
 static void pushNextKeyIndex(void){
     clearCountForMs();
     _customMacroDelay = 0;
+
+    if(_isQuickMacroV2){
+        pushNextQuickMacroStep();
+        return;
+    }
 
     uint8_t gKeyindex;
     // isDown/delay
@@ -187,10 +216,67 @@ static void pushNextKeyIndex(void){
     
 }
 
+/*
+ * 퀵 매크로 새 형식(1.6.0)의 재생. 형식은 quickmacro.h 에 있다.
+ *
+ * 매크로 버퍼는 MACRO_BUFFER_SIZE - 1 개까지만 담는다. 새 형식은 한 바이트가 누름과 뗌 두 개가 되고
+ * 여러 칸으로 이어질 수 있어서 한 번에 다 넣으면 넘친다. 그래서 버퍼에 자리가 없으면 멈췄다가
+ * 다음 프레임에 이어서 넣는다(_customMacroDelay 가 0 이므로 바로 다시 불린다).
+ */
+static void finishQuickMacro(void){
+    closeCustomMacro();
+    stopRepeat();
+}
+
+static void pushNextQuickMacroStep(void){
+    uint8_t gSlot = _currentMacroIndex - CUSTOM_MACRO_NUM;
+    uint8_t gByte;
+
+    while(1){
+        if(macroCounter >= MACRO_TOTAL_SIZE_MAX){  // 칸을 다 채운 매크로는 끝 표시가 없다.
+            finishQuickMacro();
+            return;
+        }
+        gByte = readQuickMacroByte(gSlot, macroCounter);
+
+        if(gByte > 0 && gByte < KEY_MAX){
+            // 조합 키는 한 번 넣으면 누름과 뗌이 번갈아 된다. 다른 키는 두 번 넣어 눌렀다 뗀다.
+            uint8_t gCount = isModifierKeyindex(gByte) ? 1 : 2;
+            if(getMacroKeyIndexRoom() < gCount){
+                return;     // 버퍼가 비기를 기다린다.
+            }
+            pushMacroKeyIndex(gByte);
+            if(gCount == 2) pushMacroKeyIndex(gByte);
+            ++macroCounter;
+        }else if(isQuickMacroDelayByte(gByte)){
+            ++macroCounter;
+            _customMacroDelay = (gByte - QUICK_MACRO_DELAY_FIRST + 1) * COUNT_FOR_HALF_SECOND;
+            // 앞서 넣은 키가 모두 나간 뒤부터 잰다.
+            _isWaitingForEmptyQueue = true;
+            return;
+        }else if(gByte == QUICK_MACRO_NEXT
+                && gSlot + 1 < MACRO_NUM
+                && readQuickMacroByte(gSlot + 1, 0) == QUICK_MACRO_HEAD_CONTINUE){
+            ++gSlot;
+            ++_currentMacroIndex;
+            macroCounter = 1;
+        }else{
+            // 끝 표시, 이어지지 않는 다음 칸 표시, 또는 알 수 없는 값.
+            finishQuickMacro();
+            return;
+        }
+    }
+}
+
 void enterFrameForCustomMacro(void){
     // timer는 최소한의 시간 체크용도로만 사용하고, 나머지 처리는 메인 loop에서 한다.
     if(_isActiveCustomMacro) {
         // DBG1(0x01, (uchar *)&_countForMs, 5);
+        if(_isWaitingForEmptyQueue){
+            if(!isEmptyMacroKeyIndex()) return;
+            _isWaitingForEmptyQueue = false;
+            clearCountForMs();
+        }
         if(getCountForMs() >= _customMacroDelay){
             pushNextKeyIndex();
         }

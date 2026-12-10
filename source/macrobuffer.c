@@ -49,6 +49,14 @@ uint8_t popMacroKeyIndex(void) {
 
     return QUEUE[front];
 }
+
+// 원형 버퍼는 한 칸을 비워 두어야 가득 찬 것과 빈 것을 가를 수 있다. 그래서 최대 MACRO_BUFFER_SIZE - 1 개다.
+uint8_t getMacroKeyIndexRoom(void) {
+    int gUsed = rear - front;
+    if(gUsed < 0) gUsed += MACRO_BUFFER_SIZE;
+    return (uint8_t)(MACRO_BUFFER_SIZE - 1 - gUsed);
+}
+
 static bool _isRepeat = false;
 bool isRepeat(void){
 	return _isRepeat;

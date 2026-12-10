@@ -34,24 +34,29 @@
 #include "esctilde.h"
 #include "oddebug.h"
 
-static uint8_t _macroIndex;
-static uint8_t _macroBufferIndex;
-// append/delete/findIndex 가 문자열처럼 다루므로 끝 표시(0) 자리를 하나 더 둔다.
-static uint8_t _macroPressedBuffer[MACRO_TOTAL_SIZE_MAX_HALF + 1];
-static uint8_t _macroInputBuffer[MACRO_TOTAL_SIZE_MAX];
+/*
+ * 퀵 매크로 녹화
+ *
+ * 녹화한 바이트를 RAM 에 모았다가 한꺼번에 저장하지 않고, 받는 즉시 EEPROM 에 쓴다.
+ * 칸이 넘쳐 다음 칸으로 이어질 때 76바이트를 한꺼번에 쓰면 그동안(약 0.25초) 키 입력을 놓친다.
+ * 한 바이트씩 쓰면 한 번에 약 3.4ms 이고, 사람이 키를 누르는 간격보다 짧다.
+ *
+ * 저장 형식은 quickmacro.h 에 있다.
+ */
 
-static uint8_t _macroDownCount = 0;
+// 녹화를 시작한 칸. 녹화 중이 아니면 255.
+static uint8_t _macroIndex = 255;
+// 지금 쓰고 있는 칸과 그 칸 안의 다음 쓸 자리.
+static uint8_t _recordSlot;
+static uint8_t _recordOffset;
+// 눌린 채로 기록된 조합 키. 비트 i 가 (KEY_Modifiers + 1 + i) 번 키다.
+static uint8_t _heldModifiers;
+// 마지막으로 쓴 바이트가 쉼이면 그 쉼의 0.5초 개수, 아니면 0.
+static uint8_t _lastDelayCount;
+
 static bool _isQuickMacro = false;
 static bool _isQuickMacroStopped;
 static void __stopQuickMacro(void);
-
-//static uint8_t _step;
-
-//uint8_t isDeepKeyMapping(void){
-//
-//	return _isQuickMacro;
-//
-//}
 
 void enterFrameForMapper(void){
 
@@ -75,7 +80,7 @@ static void pushCharacter(char *xStr)
     if(key.mode){
         pushMacroKeyIndex(KEY_LSHIFT);
     }
-   
+
 }
 
 void printString(const char *xString)
@@ -113,7 +118,7 @@ uint8_t applyMacro(uint8_t xKeyidx){
 
 	uint8_t gMacroIndex;
 
-	if(isMacroKey(xKeyidx)){		
+	if(isMacroKey(xKeyidx)){
 		if(!isActiveMacro()){
 		    gMacroIndex = xKeyidx - KEY_CST_MAC1;
 		    if(hasCustomMacroAt(gMacroIndex)){
@@ -131,29 +136,141 @@ uint8_t applyMacro(uint8_t xKeyidx){
 	return 0;
 }
 
-void saveMacro(void){
-	if(_macroIndex >= MACRO_NUM) return;
-
-	eeprom_update_block(&_macroInputBuffer, (uint8_t *)(EEPROM_MACRO + (MACRO_SIZE_MAX * _macroIndex)), MACRO_SIZE_MAX);
-	// update extra macro
-	eeprom_update_block(&_macroInputBuffer[MACRO_SIZE_MAX], (uint8_t *)(EEPROM_MACRO_EXTRA + (MACRO_EXTRA_SIZE_MAX * _macroIndex)), MACRO_EXTRA_SIZE_MAX);
-	_macroIndex = 255;
+// 칸 xSlot 의 xOffset 번째 바이트가 있는 EEPROM 주소.
+static uint8_t *quickMacroAddress(uint8_t xSlot, uint8_t xOffset){
+    if(xOffset >= MACRO_SIZE_MAX){
+        return (uint8_t *)(EEPROM_MACRO_EXTRA + (MACRO_EXTRA_SIZE_MAX * xSlot) + (xOffset - MACRO_SIZE_MAX));
+    }
+    return (uint8_t *)(EEPROM_MACRO + (MACRO_SIZE_MAX * xSlot) + xOffset);
 }
 
-//bool isMacroInput(void){
-//	/*if(_step == STEP_INPUT_MACRO){
-//		return true;
-//	}else{
-//		return false;
-//	}*/
-//    return _isQuickMacro;
-//}
+uint8_t readQuickMacroByte(uint8_t xSlot, uint8_t xOffset){
+    return eeprom_read_byte(quickMacroAddress(xSlot, xOffset));
+}
 
-static void resetMacroInput(void){	
-	memset(_macroInputBuffer, 0, sizeof(_macroInputBuffer));
-	_macroBufferIndex = 0;
-	memset(_macroPressedBuffer, 0, sizeof(_macroPressedBuffer));
-	_macroDownCount = 0;
+static bool isLastSlot(void){
+    return _recordSlot + 1 >= MACRO_NUM;
+}
+
+static uint8_t countHeldModifiers(void){
+    uint8_t gCount = 0;
+    uint8_t gBits = _heldModifiers;
+    while(gBits){
+        gCount += gBits & 1;
+        gBits >>= 1;
+    }
+    return gCount;
+}
+
+// 앞으로 쓸 수 있는 바이트 수. 마지막 칸이 아니면 다음 칸으로 이어 쓸 수 있으므로 넉넉하다.
+static uint8_t getRecordRoom(void){
+    if(!isLastSlot()) return 255;
+    // 칸의 첫 자리는 머리표가 쓴다.
+    return MACRO_TOTAL_SIZE_MAX - (_recordOffset == 0 ? 1 : _recordOffset);
+}
+
+// 한 바이트를 쓴다. 칸의 첫 바이트면 머리표를 먼저 쓰고, 칸이 넘치면 다음 칸으로 넘어간다.
+// 부르는 쪽이 getRecordRoom() 으로 자리가 있는지 먼저 본다.
+static void writeRecordByte(uint8_t xByte){
+    if(_recordOffset == 0){
+        eeprom_update_byte(quickMacroAddress(_recordSlot, 0), QUICK_MACRO_HEAD_START);
+        _recordOffset = 1;
+    }
+    // 마지막 칸이 아니면 칸의 마지막 자리에 "다음 칸에서 이어짐"을 쓰고 다음 칸으로 넘어간다.
+    // 다음 칸에 무엇이 있었든 덮어쓴다.
+    if(_recordOffset == MACRO_TOTAL_SIZE_MAX - 1 && !isLastSlot()){
+        eeprom_update_byte(quickMacroAddress(_recordSlot, _recordOffset), QUICK_MACRO_NEXT);
+        ++_recordSlot;
+        eeprom_update_byte(quickMacroAddress(_recordSlot, 0), QUICK_MACRO_HEAD_CONTINUE);
+        _recordOffset = 1;
+    }
+    eeprom_update_byte(quickMacroAddress(_recordSlot, _recordOffset), xByte);
+    ++_recordOffset;
+}
+
+static void stopMacroInput(void){
+	if(_isQuickMacro){
+	    stopQuickMacro();
+	}
+}
+
+// 쉼 키를 누를 때마다 0.5초를 더한다. 바로 앞에 쓴 것이 쉼이면 그 값을 늘리고, 아니면 새로 쓴다.
+static void addRecordDelay(void){
+    if(_lastDelayCount > 0 && _lastDelayCount < (QUICK_MACRO_DELAY_LAST - QUICK_MACRO_DELAY_FIRST + 1)){
+        ++_lastDelayCount;
+        // writeRecordByte 가 쉼을 쓴 뒤로 다른 바이트를 쓰지 않았으므로 바로 앞자리에 있다.
+        eeprom_update_byte(quickMacroAddress(_recordSlot, _recordOffset - 1),
+                QUICK_MACRO_DELAY_FIRST + _lastDelayCount - 1);
+        return;
+    }
+    // 눌린 조합 키를 떼는 자리를 남겨 둔다.
+    if(getRecordRoom() < countHeldModifiers() + 1){
+        stopMacroInput();
+        return;
+    }
+    writeRecordByte(QUICK_MACRO_DELAY_FIRST);
+    _lastDelayCount = 1;
+}
+
+static uint8_t putMacro(uint8_t xKeyidx, uint8_t xIsDown){
+    uint8_t gBit;
+
+    if(xKeyidx == KEY_QUICK_DELAY){
+        if(xIsDown) addRecordDelay();
+        return KEY_NONE;    // 쉼 키는 컴퓨터로 보내지 않는다.
+    }
+
+	if(xKeyidx >= KEY_MAX) return KEY_NONE;		// 매크로 입력시 키값으로 변환할 수 없는 특수 키들은 중단;
+
+    if(isModifierKeyindex(xKeyidx)){
+        gBit = 1 << (xKeyidx - KEY_Modifiers - 1);
+        if(xIsDown){
+            if(_heldModifiers & gBit) return xKeyidx;
+            // 이 키와, 지금 눌린 조합 키를 모두 뗄 자리를 남겨 둔다.
+            if(getRecordRoom() < countHeldModifiers() + 2){
+                stopMacroInput();
+                return xKeyidx;
+            }
+            _heldModifiers |= gBit;
+        }else{
+            // 녹화를 시작하기 전에 누른 키를 뗀 것은 기록하지 않는다.
+            if(!(_heldModifiers & gBit)) return xKeyidx;
+            _heldModifiers &= ~gBit;
+        }
+    }else{
+        // 일반 키는 누를 때 한 번만 기록한다. 재생할 때 눌렀다 뗀다.
+        if(!xIsDown) return xKeyidx;
+        if(getRecordRoom() < countHeldModifiers() + 1){
+            stopMacroInput();
+            return xKeyidx;
+        }
+    }
+
+    writeRecordByte(xKeyidx);
+    _lastDelayCount = 0;
+	return xKeyidx;
+}
+
+// 녹화를 마친다. 아무것도 녹화하지 않았으면 칸을 비운다.
+static void finishRecording(void){
+    uint8_t i;
+	if(_macroIndex >= MACRO_NUM) return;
+
+    if(_recordSlot == _macroIndex && _recordOffset == 0){
+        eeprom_update_byte(quickMacroAddress(_macroIndex, 0), QUICK_MACRO_END);
+    }else{
+        // 눌린 채 남은 조합 키를 뗀다. 자리는 녹화하는 동안 남겨 두었다.
+        for(i = 0; i < 8; ++i){
+            if(_heldModifiers & (1 << i)){
+                writeRecordByte(KEY_Modifiers + 1 + i);
+            }
+        }
+        _heldModifiers = 0;
+        if(_recordOffset < MACRO_TOTAL_SIZE_MAX){
+            eeprom_update_byte(quickMacroAddress(_recordSlot, _recordOffset), QUICK_MACRO_END);
+        }
+    }
+	_macroIndex = 255;
 }
 
 bool isQuickMacro(void){
@@ -161,8 +278,11 @@ bool isQuickMacro(void){
 }
 
 void startQuickMacro(uint8_t xMacroIndex){
-	resetMacroInput();
 	_macroIndex = xMacroIndex;
+    _recordSlot = xMacroIndex;
+    _recordOffset = 0;
+    _heldModifiers = 0;
+    _lastDelayCount = 0;
 	_isQuickMacro = true;
 	_isQuickMacroStopped = false;
 
@@ -173,10 +293,8 @@ void startQuickMacro(uint8_t xMacroIndex){
 
 static void __stopQuickMacro(void){
 
-//  DBG1(0xef, (uchar *)&_macroBufferIndex, 1);
     _isQuickMacroStopped = false;
-    saveMacro();
-    _macroIndex = 255;
+    finishRecording();
 
     blinkOnce(100);
 }
@@ -184,57 +302,6 @@ static void __stopQuickMacro(void){
 void stopQuickMacro(void){
     _isQuickMacro = false;
     _isQuickMacroStopped = true;
-}
-
-static void stopMacroInput(void){
-//	DBG1(0xee, (uchar *)&_macroBufferIndex, 1);
-	if(_isQuickMacro){
-	    stopQuickMacro();
-	}
-
-}
-
-static uint8_t putMacro(uint8_t xKeyidx, uint8_t xIsDown){
-    int gIdx;
-
-	if(xKeyidx >= KEY_MAX) return KEY_NONE;		// 매크로 입력시 키값으로 변환할 수 없는 특수 키들은 중단;
-
-	if(xIsDown){
-		if(_macroDownCount >= MACRO_TOTAL_SIZE_MAX_HALF){	// 매크로 크기의 절반이 넘은 키 다운은 제외 시킨다. 그래야 나머지 공간에 up 데이터를 넣을 수 있으므로.
-			return KEY_NONE;
-		}
-		++_macroDownCount;
-	    DBG1(0x07, (uchar *)&xKeyidx, 1);  
-	   
-	    append(_macroPressedBuffer, xKeyidx);
-	    
-	}else{
-	    gIdx = findIndex(_macroPressedBuffer, xKeyidx);
-	    // 릴리즈시에는 프레스 버퍼에 있는 녀석만 처리; 버퍼에 없는 녀석은 16키 이후의 키이므로 제외;
-
-	    if(gIdx == -1){
-	    	return KEY_NONE;
-	    }
-	    delete(_macroPressedBuffer, gIdx);
-	    DBG1(0x08, (uchar *)&xKeyidx, 1);  
-	}
-
-	_macroInputBuffer[_macroBufferIndex] = xKeyidx;
-	++_macroBufferIndex;
-
-	DBG1(0x09, (uchar *)&_macroInputBuffer, strlen((char *)_macroInputBuffer));  
-
-	// MACRO_TOTAL_SIZE_MAX개를 채웠다면 종료;
-	if(_macroBufferIndex >= MACRO_TOTAL_SIZE_MAX){
-		// _macroIndex 위치에 저장;
-	
-		stopMacroInput();
-
-		return xKeyidx;
-	}
-
-
-	return xKeyidx;
 }
 
 uint8_t putKeyindex(uint8_t xKeyidx, uint8_t xCol, uint8_t xRow, uint8_t xIsDown)

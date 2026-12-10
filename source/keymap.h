@@ -29,8 +29,9 @@
 #define KEY_LOCK_WIN    243
 #define KEY_QUICK_MACRO 242
 #define KEY_LED2        241		// bottom led
+#define KEY_QUICK_DELAY 240     // 퀵 매크로 녹화 중에 누를 때마다 0.5초 쉼을 더한다. 녹화 중이 아니면 아무 일도 하지 않는다.
 #define KEY_ESC_TILDE   176
-// undefined : 177~188, 239~240
+// undefined : 177~188, 239
 
 enum {  // for macro
 
