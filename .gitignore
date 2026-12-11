@@ -23,3 +23,5 @@
 
 *.hex
 *.eep
+# build.cmd output
+firmware/*/bin/
