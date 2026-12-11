@@ -27,7 +27,7 @@
 
 이 펌웨어는 avr-gcc 4.3.3이 들어 있는 **WinAVR-20100110**으로 빌드합니다. 다른 버전을 쓰면 안 되는 이유는 두 가지입니다.
 
-- **플래시 크기 한계.** 펌웨어 코드는 0x6580(25,984바이트) 앞에서 끝나야 합니다. 그 뒤는 듀얼 액션·키맵·매크로 설정 영역입니다. 스플릿 빌드의 여유는 1.6.0 이 1,376바이트, 1.6.1 이 862바이트뿐입니다. 컴파일러가 바뀌면 코드 크기가 달라져 한계를 넘을 수 있습니다.
+- **플래시 크기 한계.** 펌웨어 코드는 0x6580(25,984바이트) 앞에서 끝나야 합니다. 그 뒤는 듀얼 액션·키맵·매크로 설정 영역입니다. 스플릿 빌드의 여유는 2.0.0 이 758바이트뿐입니다. 컴파일러가 바뀌면 코드 크기가 달라져 한계를 넘을 수 있습니다.
 - **결과를 비교할 수 있음.** 수정 전 소스를 이 컴파일러로 빌드하면 원작자가 배포한 1.5.0 hex와 바이트 단위로 같습니다. 같은 컴파일러를 써야 "내가 고친 것만 바뀌었다"를 확인할 수 있습니다.
 
 ### 설치
@@ -52,17 +52,21 @@
 공백과 한글이 없는 폴더에 받습니다. 아래 예는 `C:\work\ps2avrU`입니다.
 
 ```cmd
-git clone -b feature/quick-macro-delay https://github.com/66v/ps2avrU.git C:\work\ps2avrU
+git clone https://github.com/66v/ps2avrU.git C:\work\ps2avrU
 ```
 
 ### 브랜치와 태그
 
 | 이름 | 내용 |
 |---|---|
-| `feature/quick-macro-delay` | **최신.** 1.6.0 (퀵 매크로 쉼 키, 칸 이어 쓰기) |
-| `feature/firmware-bugfix` | 1.5.2 (버그 수정까지) |
-| `develop`, `master` | 원작자의 1.5.0 |
-| 태그 `V1.5.1`, `V1.5.2`, `V1.6.0` | 각 버전을 실제 키보드에서 시험한 소스 |
+| `master` | **최신.** 2.0.0 (퀵 매크로 쉼 키·칸 이어 쓰기, 키보드 고유 ID, 커스텀 매크로 이어 쓰기) |
+| 태그 `V2.0.0` | 지금의 `master` 와 같은 2.0.0 |
+| 태그 `V1.6.1` | 2.0.0 으로 이름을 정하기 전의 개발 버전. 키보드 고유 ID 까지 |
+| 태그 `V1.6.0` | 2.0.0 으로 이름을 정하기 전의 개발 버전. 퀵 매크로 쉼 키·칸 이어 쓰기까지 |
+| 태그 `V1.5.2`, `V1.5.1` | 버그 수정 버전 |
+| 태그 `V1.5.0` | 원작자가 배포한 1.5.0 |
+
+이 문서의 `build.cmd` 사용법(`dist` 폴더에 버전별로 내기)은 `master` 기준입니다. 그 전 브랜치와 태그에는 `build.cmd` 가 없거나, 결과를 `firmware\ps2avrGB\bin` 에 냅니다.
 
 특정 버전을 빌드하려면 그 태그로 바꿉니다. 예: `git -C C:\work\ps2avrU checkout V1.5.2`
 
@@ -80,51 +84,57 @@ WinAVR를 기본 폴더가 아닌 곳에 설치했다면, 같은 cmd 창에서 �
 set WINAVR=D:\tools\WinAVR-20100110
 ```
 
-성공하면 이렇게 나옵니다. 아래는 1.6.0 의 예이고, 크기 숫자는 버전마다 다릅니다.
+성공하면 이렇게 나옵니다. 아래는 2.0.0 의 예이고, 크기 숫자는 버전마다 다릅니다.
 
 ```
-[split] ok  flash=24608 bytes  (limit 25984, free 1376)  warnings=0
-[normal] ok  flash=23936 bytes  (limit 25984, free 2048)  warnings=0
+Building ps2avrGB 2.0.0
+[split] ok  flash=25118 bytes  (limit 25984, free 866)  warnings=0
+[normal] ok  flash=24448 bytes  (limit 25984, free 1536)  warnings=0
 
-Built:
-  C:\work\ps2avrU\firmware\ps2avrGB\bin\ps2avrGB_split_NKRO.hex  (split keyboards)
-  C:\work\ps2avrU\firmware\ps2avrGB\bin\ps2avrGB_NKRO.hex        (normal boards: numpad, etc.)
+Built ps2avrGB 2.0.0:
+  C:\work\ps2avrU\dist\ps2avrGB-2.0.0\ps2avrGB_split_NKRO_2.0.0.hex  (split keyboards)
+  C:\work\ps2avrU\dist\ps2avrGB-2.0.0\ps2avrGB_NKRO_2.0.0.hex        (normal boards: numpad, etc.)
+  C:\work\ps2avrU\dist\ps2avrGB-2.0.0.zip
 ```
 
-| 파일 | 쓰는 곳 |
+결과는 저장소 맨 위의 `dist` 폴더에 **펌웨어 버전별로** 나옵니다. 버전은 `firmware\ps2avrGB\version.h` 에서 읽습니다.
+
+| 파일 | 내용 |
 |---|---|
-| `ps2avrGB_split_NKRO.hex` | 스플릿 키보드 (`SPLIT=1` 빌드) |
-| `ps2avrGB_NKRO.hex` | 넘패드 등 일반 기판 |
+| `dist\ps2avrGB-<버전>\ps2avrGB_split_NKRO_<버전>.hex` | 스플릿 키보드용 (`SPLIT=1` 빌드) |
+| `dist\ps2avrGB-<버전>\ps2avrGB_NKRO_<버전>.hex` | 넘패드 등 일반 기판용 |
+| `dist\ps2avrGB-<버전>.zip` | 위 두 파일을 묶은 것. 다른 사람에게 줄 때 씁니다 |
+| `dist\logs\build_split.log`, `build_normal.log` | 마지막 빌드의 컴파일러 출력 |
 
-결과를 다른 폴더에 두려면 폴더를 인자로 줍니다. 예: `build.cmd D:\out\fw`
+- 같은 버전을 다시 빌드하면 그 버전 폴더의 hex 와 zip 을 새로 만듭니다. 다른 버전 폴더는 그대로 둡니다.
+- `dist` 폴더는 `.gitignore` 대상이라 커밋되지 않습니다.
+- 결과를 다른 폴더에 두려면 폴더를 인자로 줍니다. 예: `build.cmd D:\out\fw`. 이때는 zip 을 만들지 않고, 로그도 그 폴더에 둡니다.
 
 ### build.cmd가 하는 일
 
-1. WinAVR를 찾습니다. `WINAVR` 환경 변수가 있으면 그 폴더를 쓰고, 없으면 `C:\WinAVR-20100110`을 씁니다.
-2. 스크립트가 도는 동안만 WinAVR의 `bin`, `utils\bin`을 PATH 맨 앞에 둡니다. 사용자의 PATH는 바꾸지 않습니다.
-3. 스플릿용(`make SPLIT=1 ps2avrGB.hex`)과 일반용(`make ps2avrGB.hex`)을 차례로 빌드합니다. 빌드마다 앞 빌드의 오브젝트 파일을 지웁니다.
-4. 빌드마다 코드 크기를 avr-size로 재서 25,984바이트 한계를 넘으면 실패로 끝냅니다. 경고 수도 보여 줍니다.
-5. 빌드 로그는 결과 폴더의 `build_split.log`, `build_normal.log`에 남습니다.
-6. 끝나면 중간 파일(`.o`, `.lst`, `.elf`, `.map`)을 지웁니다.
-
-`bin` 폴더의 hex 파일은 `.gitignore` 대상이라 커밋되지 않습니다.
+1. `version.h` 에서 펌웨어 버전을 읽습니다.
+2. WinAVR를 찾습니다. `WINAVR` 환경 변수가 있으면 그 폴더를 쓰고, 없으면 `C:\WinAVR-20100110`을 씁니다.
+3. 스크립트가 도는 동안만 WinAVR의 `bin`, `utils\bin`을 PATH 맨 앞에 둡니다. 사용자의 PATH는 바꾸지 않습니다. WinAVR 에 이름이 같은 Unix 도구(`find`, `tar` 등)가 있어서, Windows 의 `findstr`, `find`, `tar` 는 전체 경로로 부릅니다.
+4. 스플릿용(`make SPLIT=1 ps2avrGB.hex`)과 일반용(`make ps2avrGB.hex`)을 차례로 빌드합니다. 빌드마다 앞 빌드의 오브젝트 파일을 지웁니다.
+5. 빌드마다 코드 크기를 avr-size로 재서 25,984바이트 한계를 넘으면 실패로 끝냅니다. 경고 수도 보여 줍니다.
+6. hex 를 버전 이름을 붙여 `dist\ps2avrGB-<버전>` 에 복사하고 zip 으로 묶습니다.
+7. 끝나면 중간 파일(`.o`, `.lst`, `.elf`, `.map`)을 지웁니다.
 
 ## 5. 빌드 결과 확인
 
-`V1.6.0` 태그 소스를 빌드하면 아래 해시가 나와야 합니다. 같으면 이 PC의 빌드 환경이 원래 PC와 같다는 뜻입니다.
+같은 소스를 빌드하면 아래 해시가 나와야 합니다. 같으면 이 PC의 빌드 환경이 원래 PC와 같다는 뜻입니다.
 
 ```cmd
-certutil -hashfile C:\work\ps2avrU\firmware\ps2avrGB\bin\ps2avrGB_split_NKRO.hex SHA256
+certutil -hashfile C:\work\ps2avrU\dist\ps2avrGB-2.0.0\ps2avrGB_split_NKRO_2.0.0.hex SHA256
 ```
 
 ```cmd
-certutil -hashfile C:\work\ps2avrU\firmware\ps2avrGB\bin\ps2avrGB_NKRO.hex SHA256
+certutil -hashfile C:\work\ps2avrU\dist\ps2avrGB-2.0.0\ps2avrGB_NKRO_2.0.0.hex SHA256
 ```
 
-| 파일 | SHA-256 (V1.6.0) |
-|---|---|
-| `ps2avrGB_split_NKRO.hex` | `029a98e64753ddc1c70962419b2987261ba5889491d307e334cc25fe1b8f8e9c` |
-| `ps2avrGB_NKRO.hex` | `ec9397956065c92ee56e282ae097f563631e4eb0d3c7962ecc9c000aa7a5a2d4` |
+| 버전 | 스플릿용 SHA-256 | 일반용 SHA-256 |
+|---|---|---|
+| 2.0.0 | `6aad2eda5588ca8a46a18b918d9c6cd70a12d46650d05630c69f8b9dac6aaabb` | `84474e63fae8e079e7411c3c8d7aef808078c417b2697c8f19c0608679585dd5` |
 
 소스를 고친 뒤에는 당연히 해시가 달라집니다. 그때는 `flash=` 크기가 한계 안인지, `warnings=0`인지를 봅니다.
 
@@ -139,7 +149,7 @@ certutil -hashfile C:\work\ps2avrU\firmware\ps2avrGB\bin\ps2avrGB_NKRO.hex SHA25
 
 ### 순서
 
-1. 연결된 키보드와 번호, 펌웨어 버전을 확인합니다. `0: ps2avrGB 1.6.0`처럼 나오고, 스플릿 키보드는 이름이 "ps2avrGB split"으로 보입니다.
+1. 연결된 키보드와 번호, 펌웨어 버전을 확인합니다. `0: ps2avrGB 2.0.0`처럼 나오고, 스플릿 키보드는 이름이 "ps2avrGB split"으로 보입니다.
 
     ```cmd
     bm list
@@ -172,7 +182,7 @@ certutil -hashfile C:\work\ps2avrU\firmware\ps2avrGB\bin\ps2avrGB_NKRO.hex SHA25
 4. 기판에 맞는 hex를 씁니다. `-r`은 다 쓴 뒤 펌웨어로 돌아가라는 뜻입니다.
 
     ```cmd
-    C:\work\ps2avrU\firmware\ps2avrGB\bootloadHID.exe -r C:\work\ps2avrU\firmware\ps2avrGB\bin\ps2avrGB_NKRO.hex
+    C:\work\ps2avrU\firmware\ps2avrGB\bootloadHID.exe -r C:\work\ps2avrU\dist\ps2avrGB-2.0.0\ps2avrGB_NKRO_2.0.0.hex
     ```
 
 5. 펌웨어로 돌아오면 버전을 확인합니다. 넘패드는 4초, 스플릿은 12초쯤 걸렸습니다.
@@ -192,7 +202,7 @@ certutil -hashfile C:\work\ps2avrU\firmware\ps2avrGB\bin\ps2avrGB_NKRO.hex SHA25
 - **기판에 맞는 hex를 고르세요.** 일반용 펌웨어는 스플릿의 반대쪽 절반(MCP23018)을 읽지 않으므로, 스플릿 키보드에 올리면 반대쪽 키가 동작하지 않습니다(소스로 판단했고 시험하지는 않았습니다). 잘못 올렸으면 3~4단계를 맞는 hex로 다시 하면 됩니다.
 - **부트로더에는 한 대만 넘기세요.** `bootloadHID.exe`는 처음 찾은 부트로더 장치에 씁니다. 두 대가 동시에 부트로더에 있으면 어느 쪽에 쓸지 고를 수 없습니다.
 - **hex 파일 경로에 한글을 피하세요.** 원래 PC에서는 만일을 위해 영문 경로에 복사한 뒤 올렸습니다.
-- 원래 PC에서 1.6.0을 올릴 때는 예전 Bootmapper Client에 들어 있던 `gbmgr.exe -r <hex>`를 썼습니다. 명령 형식은 `bootloadHID.exe`와 같지만, 이 저장소의 `bootloadHID.exe`로 올리는 것은 아직 해 보지 않았습니다.
+- 원래 PC에서 펌웨어를 올릴 때는 예전 Bootmapper Client에 들어 있던 `gbmgr.exe -r <hex>`를 썼습니다. 명령 형식은 `bootloadHID.exe`와 같지만, 이 저장소의 `bootloadHID.exe`로 올리는 것은 아직 해 보지 않았습니다.
 - 부트로더로 넘긴 뒤 올리지 않고 그냥 돌아가려면 `bm -d 0 bootloader leave`를 씁니다.
 
 ## 7. 자주 겪는 문제

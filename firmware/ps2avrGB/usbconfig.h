@@ -354,7 +354,7 @@ section at the end of this file).
 #define USB_CFG_DESCR_PROPS_STRING_0                0
 #define USB_CFG_DESCR_PROPS_STRING_VENDOR           0
 #define USB_CFG_DESCR_PROPS_STRING_PRODUCT          0
-// 키보드 고유 ID 를 시리얼 번호로 내보낸다 (1.6.1~). vusb.c 의 usbFunctionDescriptor() 와 deviceid.c 참고.
+// 키보드 고유 ID 를 시리얼 번호로 내보낸다 (2.0.0~). vusb.c 의 usbFunctionDescriptor() 와 deviceid.c 참고.
 #define USB_CFG_DESCR_PROPS_STRING_SERIAL_NUMBER    (USB_PROP_IS_DYNAMIC | USB_PROP_IS_RAM)
 #define USB_CFG_DESCR_PROPS_HID                     USB_PROP_IS_DYNAMIC
 //#define USB_CFG_DESCR_PROPS_HID                     0

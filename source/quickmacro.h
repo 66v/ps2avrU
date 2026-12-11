@@ -21,7 +21,7 @@
 #define STEP_INPUT_MACRO 11
 
 /*
- * 퀵 매크로 저장 형식 (펌웨어 1.6.0 부터)
+ * 퀵 매크로 저장 형식 (펌웨어 2.0.0 부터)
  *
  * 칸 하나는 76바이트다. EEPROM 에는 앞 48바이트(EEPROM_MACRO)와 뒤 28바이트(EEPROM_MACRO_EXTRA)로
  * 나뉘어 있다. 첫 바이트가 머리표다.
