@@ -36,6 +36,7 @@ F_CPU = 12000000
 SRC =i2c/i2c.c \
 	ledrender.c \
 	options.c \
+	deviceid.c \
 	vusb.c
 
 

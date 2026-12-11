@@ -35,6 +35,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "bootmapper.h"
 #include "timerinclude.h"
 #include "hardwareinfo.h"
+#include "deviceid.h"
 
 /* ------------------------------------------------------------------------- */
 /* ----------------------------- USB interface ----------------------------- */
@@ -259,7 +260,14 @@ USB_PUBLIC usbMsgLen_t usbFunctionDescriptor(struct usbRequest *rq)
 {
     usbMsgLen_t len = 0;
 
+    stirDeviceId();
     switch (rq->wValue.bytes[1]) {
+        case USBDESCR_STRING:
+            // 문자열 가운데 시리얼 번호(3번)만 여기서 준다. 나머지는 V-USB 가 직접 준다.
+            if (rq->wValue.bytes[0] == 3) {
+                len = deviceIdSerialDescriptor();
+            }
+            break;
 #if USB_CFG_DESCR_PROPS_CONFIGURATION
         case USBDESCR_CONFIG:
             usbMsgPtr = (usbMsgPtr_t)usbDescriptorConfiguration;
@@ -316,6 +324,7 @@ static bool IsAddressHead = false;
  */
 usbMsgLen_t usbFunctionSetup(uint8_t data[8]) {
 
+    stirDeviceId();
     delegateInterfaceReadyUsb();
 
     static uint8_t readyForNext = 0;
