@@ -25,3 +25,4 @@
 *.eep
 # build.cmd output
 firmware/*/bin/
+/dist/

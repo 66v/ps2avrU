@@ -30,7 +30,7 @@
 
 static uint8_t _currentMacroIndex = 255;
 static bool _isActiveCustomMacro = false;
-// 재생 중인 매크로가 퀵 매크로의 새 형식(1.6.0)인가. 그렇다면 _currentMacroIndex 는 칸이 넘칠 때마다 1씩 는다.
+// 재생 중인 매크로가 퀵 매크로의 새 형식(2.0.0)인가. 그렇다면 _currentMacroIndex 는 칸이 넘칠 때마다 1씩 는다.
 static bool _isQuickMacroV2 = false;
 // 쉼을 시작하기 전에, 앞서 넣은 키가 모두 나가기를 기다리는 중인가.
 static bool _isWaitingForEmptyQueue = false;
@@ -84,8 +84,8 @@ bool hasCustomMacroAt(uint8_t xMacroIndex){
     }else{
         gKeyidx = pgm_read_byte((uint8_t*)CUSTOM_MACRO_ADDRESS+(CUSTOM_MACRO_SIZE_MAX * xMacroIndex));
     }
-    // 앞 칸에서 이어 쓴 칸은 그 칸의 키로 재생하지 않는다.
-    if(xMacroIndex >= CUSTOM_MACRO_NUM && gKeyidx == QUICK_MACRO_HEAD_CONTINUE){
+    // 앞 칸에서 이어 쓴 칸은 그 칸의 키로 재생하지 않는다. 커스텀 매크로도 같다(2.0.0).
+    if(gKeyidx == QUICK_MACRO_HEAD_CONTINUE){
         return false;
     }
     // 매크로의 첫번째 byte의 값이 있는지 확인;
@@ -99,6 +99,12 @@ bool hasCustomMacroAt(uint8_t xMacroIndex){
 // 해당 매크로의 실행이 완료되기 전까지 다른 키입력은 막는다.
 void readCustomMacroAt(uint8_t xMacroIndex){
     if(_isActiveCustomMacro) return;
+    // 매크로 안에 든 매크로 키는 hasCustomMacroAt 을 거치지 않고 여기로 온다.
+    // 앞 칸에서 이어지는 칸이면 그 칸의 머리표를 키로 재생하지 않도록 여기서도 막는다.
+    if(!hasCustomMacroAt(xMacroIndex)){
+        stopRepeat();
+        return;
+    }
 
     _isActiveCustomMacro = true;
     _currentMacroIndex = xMacroIndex;
@@ -193,6 +199,19 @@ static void pushNextKeyIndex(void){
             gDownDelay = pgm_read_byte((uint8_t*)CUSTOM_MACRO_ADDRESS + (CUSTOM_MACRO_SIZE_MAX * _currentMacroIndex) + macroCounter++);
         }
         
+        // 커스텀 매크로의 칸 이어 쓰기(2.0.0). 키 자리에 QUICK_MACRO_NEXT 가 있으면 이 칸은 여기서 끝난다.
+        // 다음 칸의 첫 쌍이 QUICK_MACRO_HEAD_CONTINUE 이면 그 다음 쌍부터 이어서 읽는다.
+        // 누름과 뗌은 매크로 버퍼가 나온 순서로 정하므로 앞 칸에서 누른 키를 다음 칸에서 뗄 수 있다.
+        if(gKeyindex == QUICK_MACRO_NEXT && _currentMacroIndex < CUSTOM_MACRO_NUM){
+            if(_currentMacroIndex + 1 < CUSTOM_MACRO_NUM
+                    && pgm_read_byte((uint8_t*)CUSTOM_MACRO_ADDRESS + (CUSTOM_MACRO_SIZE_MAX * (_currentMacroIndex + 1))) == QUICK_MACRO_HEAD_CONTINUE){
+                ++_currentMacroIndex;
+                macroCounter = 2;
+                continue;
+            }
+            gKeyindex = 0;  // 이어지지 않으면 끝 표시와 같다.
+        }
+
 //        DBG1(0x74, (void *)&_currentMacroIndex, 1);
 //        DBG1(0x75, (void *)&gKeyindex, 1);
 
@@ -218,7 +237,7 @@ static void pushNextKeyIndex(void){
 }
 
 /*
- * 퀵 매크로 새 형식(1.6.0)의 재생. 형식은 quickmacro.h 에 있다.
+ * 퀵 매크로 새 형식(2.0.0)의 재생. 형식은 quickmacro.h 에 있다.
  *
  * 매크로 버퍼는 MACRO_BUFFER_SIZE - 1 개까지만 담는다. 새 형식은 한 바이트가 누름과 뗌 두 개가 되고
  * 여러 칸으로 이어질 수 있어서 한 번에 다 넣으면 넘친다. 그래서 버퍼에 자리가 없으면 멈췄다가
