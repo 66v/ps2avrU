@@ -40,6 +40,7 @@
 // 411~420 : 10bytes
 #define EEPROM_MACRO			421	// ~996
 #define EEPROM_LED2_COLOR_KEY1	997	// 3byte ~999
-// 1000~1023 : 24bytes
+#define EEPROM_DEVICE_ID        1000 // 8byte ~1007  키보드 고유 ID (1.6.1~, deviceid.h)
+// 1008~1023 : 16bytes
 
 #endif
