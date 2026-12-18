@@ -114,6 +114,37 @@
 // return values
 #define I2C_OK				0x00
 #define I2C_ERROR_NODEV		0x01
+#define I2C_ERROR_TIMEOUT	0x02	// 통신이 멈춰 버스를 되살렸다 (2.0.1)
+
+/*
+ * 반대쪽 절반과의 통신 상태 (펌웨어 2.0.1)
+ *
+ * 설정 정보(option_info_t, 53바이트) 바로 뒤에 붙여 보낸다. 예전 클라이언트는 앞 53바이트만 읽으므로
+ * 영향이 없다. 값은 켜진 뒤부터 세고, 끄면 사라진다.
+ */
+#define I2C_DIAG_MARKER			0xD1	// 이 묶음이 있다는 표시
+#define I2C_DIAG_RESPONDING		0x01	// flags: 지난 스캔에서 반대쪽이 응답했다
+#define I2C_DIAG_SPLIT			0x80	// flags: 반대쪽 절반이 있는 스플릿 펌웨어다
+
+// 실패한 단계 (lastStep)
+#define I2C_STEP_START			1	// START 가 끝나지 않음
+#define I2C_STEP_ADDRESS		2	// 주소를 보내다 멈춤
+#define I2C_STEP_SEND			3	// 데이터를 보내다 멈춤
+#define I2C_STEP_RECEIVE		4	// 데이터를 받다가 멈춤
+
+typedef struct {
+	u08 marker;			// I2C_DIAG_MARKER
+	u08 flags;			// I2C_DIAG_RESPONDING | I2C_DIAG_SPLIT
+	u16 disconnects;	// 응답하던 반대쪽이 응답하지 않게 된 횟수 (최대 65535)
+	u16 recoveries;		// 통신이 멈춰 버스를 되살린 횟수 (최대 65535)
+	u08 lastStatus;		// 마지막으로 멈췄을 때의 TWSR 상태 값
+	u08 lastStep;		// 마지막으로 멈춘 단계 (I2C_STEP_*)
+} i2c_diag_t;
+
+extern i2c_diag_t i2cDiag;
+
+//! 멈춘 I2C 를 되살린다. TWI 를 끄고, SCL 을 최대 9번 흔들어 상대가 잡은 SDA 를 놓게 하고, STOP 을 보낸 뒤 다시 켠다.
+void i2cRecoverBus(void);
 
 // no device count
 #define I2C_DELAY_MAX       0x9F

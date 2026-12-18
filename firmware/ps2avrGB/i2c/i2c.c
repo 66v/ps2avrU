@@ -18,6 +18,7 @@
 #include <avr/io.h>
 #include <avr/interrupt.h>
 #include <stdbool.h>
+#include <util/delay.h>
 
 #include "i2c.h"
 #include "oddebug.h"
@@ -45,6 +46,66 @@ static volatile eI2cStateType I2cState;
 //! I2cSlaveTransmit is called when this processor
 // is addressed as a slave for reading
 //static u08 (*i2cSlaveTransmit)(u08 transmitDataLengthMax, u08* transmitData);
+
+i2c_diag_t i2cDiag = { I2C_DIAG_MARKER, 0, 0, 0, 0, 0 };
+
+// TWI 핀 (ATmega32): PC0 = SCL, PC1 = SDA
+#define I2C_SCL_BIT		0
+#define I2C_SDA_BIT		1
+// 버스를 손으로 흔들 때 반 클럭의 길이. 내장 풀업만으로 올라오는 데 걸리는 시간을 넉넉히 준다.
+#define I2C_RECOVER_HALF_US	10
+
+static void sclLow(void)     { cbi(PORTC, I2C_SCL_BIT); sbi(DDRC, I2C_SCL_BIT); }
+static void sclRelease(void) { cbi(DDRC, I2C_SCL_BIT); sbi(PORTC, I2C_SCL_BIT); }
+static void sdaLow(void)     { cbi(PORTC, I2C_SDA_BIT); sbi(DDRC, I2C_SDA_BIT); }
+static void sdaRelease(void) { cbi(DDRC, I2C_SDA_BIT); sbi(PORTC, I2C_SDA_BIT); }
+
+/*
+ * 2.0.0 까지는 응답을 기다리다 시간이 지나면 오류만 돌려주고 끝냈다. STOP 도 보내지 않고 TWI 도
+ * 그대로 두었다. 그러면 TWI 가 "버스를 쓰는 중"으로 남거나 상대(MCP23018)가 SDA 를 잡은 채 멈춰,
+ * 그 뒤의 모든 통신이 실패한다. 반대쪽 절반이 USB 를 다시 꽂을 때까지 먹통이 되던 원인이다.
+ * (두 절반 사이 케이블만 다시 꽂아서는 풀리지 않았다. 메인 칩의 TWI 가 멈춰 있었다는 뜻이다.)
+ */
+void i2cRecoverBus(void)
+{
+	u08 i;
+
+	// TWI 를 끈다. 상태 기계가 처음으로 돌아가고 두 핀은 보통 입출력 핀이 된다.
+	outb(TWCR, 0);
+	sdaRelease();
+	sclRelease();
+	_delay_us(I2C_RECOVER_HALF_US);
+
+	// 상대가 SDA 를 잡고 있으면, 보내던 바이트가 끝날 때까지 클럭을 준다(최대 9번).
+	for (i = 0; i < 9 && !(inb(PINC) & BV(I2C_SDA_BIT)); ++i) {
+		sclLow();
+		_delay_us(I2C_RECOVER_HALF_US);
+		sclRelease();
+		_delay_us(I2C_RECOVER_HALF_US);
+	}
+
+	// START 뒤에 STOP 을 보내 버스를 비운다. (SCL 이 높은 동안 SDA 를 내렸다가 올린다)
+	sdaLow();
+	_delay_us(I2C_RECOVER_HALF_US);
+	sdaRelease();
+	_delay_us(I2C_RECOVER_HALF_US);
+
+	// TWI 를 다시 켠다. 인터럽트는 쓰지 않는다.
+	outb(TWCR, BV(TWEN));
+	I2cState = I2C_IDLE;
+}
+
+// 통신이 멈췄을 때 기록하고 버스를 되살린다.
+static u08 i2cTimedOut(u08 step)
+{
+	i2cDiag.lastStatus = inb(TWSR) & TWSR_STATUS_MASK;
+	i2cDiag.lastStep = step;
+	if (i2cDiag.recoveries != 0xFFFF) {
+		++i2cDiag.recoveries;
+	}
+	i2cRecoverBus();
+	return I2C_ERROR_TIMEOUT;
+}
 
 // functions
 void i2cInit(void)
@@ -169,12 +230,12 @@ u08 i2cMasterSendNI(u08 deviceAddr, u08 length, u08* data)
 	// send start condition
 	i2cSendStart();
 	i2cWaitForComplete(&status);
-	if(status > I2C_DELAY_MAX) return I2C_ERROR_NODEV;
+	if(status > I2C_DELAY_MAX) return i2cTimedOut(I2C_STEP_START);
 
 	// send device address with write
 	i2cSendByte( deviceAddr & 0xFE );
 	i2cWaitForComplete(&status);
-	if(status > I2C_DELAY_MAX) return I2C_ERROR_NODEV;
+	if(status > I2C_DELAY_MAX) return i2cTimedOut(I2C_STEP_ADDRESS);
 
 //	DBG1(0xE2, (uchar *)data, 2);
 
@@ -186,6 +247,7 @@ u08 i2cMasterSendNI(u08 deviceAddr, u08 length, u08* data)
 		{
 			i2cSendByte( *data++ );
 			i2cWaitForComplete(&status);
+			if(status > I2C_DELAY_MAX) return i2cTimedOut(I2C_STEP_SEND);
 			length--;
 		}
 	}
@@ -202,9 +264,8 @@ u08 i2cMasterSendNI(u08 deviceAddr, u08 length, u08* data)
 	i2cSendStop();
 //	while( !(inb(TWCR) & BV(TWSTO)) );  // 여기에서 멈추는 경우가 있어 제거; 보내기만 하므로 작동에는 이상이 없다
 
-
-	// enable TWI interrupt
-	sbi(TWCR, TWIE);
+	// TWI 인터럽트는 켜지 않는다(2.0.1). 처리 함수가 없어서, 버스 오류로 TWINT 가 서면
+	// 빈 인터럽트로 뛰어 키보드 전체가 다시 시작될 수 있었다.
 
 	return retval;
 }
@@ -221,12 +282,12 @@ u08 i2cMasterReceiveNI(u08 deviceAddr, u08 length, u08 *data)
     // send start condition
     i2cSendStart();
     i2cWaitForComplete(&status);
-	if(status > I2C_DELAY_MAX) return I2C_ERROR_NODEV;
+	if(status > I2C_DELAY_MAX) return i2cTimedOut(I2C_STEP_START);
 
     // send device address with read
     i2cSendByte( deviceAddr | 0x01 );
     i2cWaitForComplete(&status);
-	if(status > I2C_DELAY_MAX) return I2C_ERROR_NODEV;
+	if(status > I2C_DELAY_MAX) return i2cTimedOut(I2C_STEP_ADDRESS);
 
     // check if device is present and live
     if( inb(TWSR) == TW_MR_SLA_ACK)
@@ -236,7 +297,7 @@ u08 i2cMasterReceiveNI(u08 deviceAddr, u08 length, u08 *data)
         {
             i2cReceiveByte(true);
             i2cWaitForComplete(&status);
-			if(status > I2C_DELAY_MAX) return I2C_ERROR_NODEV;
+			if(status > I2C_DELAY_MAX) return i2cTimedOut(I2C_STEP_RECEIVE);
             *data++ = i2cGetReceivedByte();
             // decrement length
             length--;
@@ -245,7 +306,7 @@ u08 i2cMasterReceiveNI(u08 deviceAddr, u08 length, u08 *data)
         // accept receive data and nack it (last-byte signal)
         i2cReceiveByte(false);
         i2cWaitForComplete(&status);
-		if(status > I2C_DELAY_MAX) return I2C_ERROR_NODEV;
+		if(status > I2C_DELAY_MAX) return i2cTimedOut(I2C_STEP_RECEIVE);
         *data++ = i2cGetReceivedByte();
     }
     else
@@ -260,8 +321,7 @@ u08 i2cMasterReceiveNI(u08 deviceAddr, u08 length, u08 *data)
     // leave with TWEA on for slave receiving
     i2cSendStop();
 
-    // enable TWI interrupt
-    sbi(TWCR, TWIE);
+    // TWI 인터럽트는 켜지 않는다(2.0.1). i2cMasterSendNI 의 설명 참고.
 
     return retval;
 }

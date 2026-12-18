@@ -238,6 +238,16 @@ void delegateGetLiveMatrix(uint8_t *xCurrentMatrix, uint8_t *xIsModified){
 	//   init()
 	ret = mcp23018_init();
 
+	// 반대쪽 절반이 응답하는지 기록한다. 응답하다가 끊기면 횟수를 센다. (bm info 로 본다)
+	if (ret == I2C_OK) {
+		i2cDiag.flags |= I2C_DIAG_RESPONDING;
+	} else if (i2cDiag.flags & I2C_DIAG_RESPONDING) {
+		i2cDiag.flags &= ~I2C_DIAG_RESPONDING;
+		if (i2cDiag.disconnects != 0xFFFF) {
+			++i2cDiag.disconnects;
+		}
+	}
+
 	// if there was an error
 	if (ret) {
 		// 반대쪽 절반이 응답하지 않으면 그쪽 행을 모두 뗀 상태로 만든다.

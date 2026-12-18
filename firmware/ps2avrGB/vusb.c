@@ -36,6 +36,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "timerinclude.h"
 #include "hardwareinfo.h"
 #include "deviceid.h"
+#include "i2c/i2c.h"
 
 /* ------------------------------------------------------------------------- */
 /* ----------------------------- USB interface ----------------------------- */
@@ -362,10 +363,19 @@ usbMsgLen_t usbFunctionSetup(uint8_t data[8]) {
 
             	if(rq->wLength.word == OPTION_GET_REPORT_LENGTH_INFO){
             		// report led2 info
-            	    static option_info_t optionsBuffer;
-            	    getOptions(&optionsBuffer);
-            		usbMsgPtr = (usbMsgPtr_t)&optionsBuffer;
-            		return sizeof(optionsBuffer); //OPTION_GET_REPORT_LENGTH_INFO;
+            	    // 설정 정보 뒤에 반대쪽 절반과의 통신 상태를 붙인다(2.0.1). size 값은 설정 정보의 크기(53)
+            	    // 그대로라서 예전 클라이언트는 뒤를 읽지 않는다. 요청 길이(100) 안에 들어간다.
+            	    static struct {
+            	        option_info_t options;
+            	        i2c_diag_t i2c;
+            	    } infoBuffer;
+            	    getOptions(&infoBuffer.options);
+            	    infoBuffer.i2c = i2cDiag;
+#ifdef SPLIT
+            	    infoBuffer.i2c.flags |= I2C_DIAG_SPLIT;
+#endif
+            		usbMsgPtr = (usbMsgPtr_t)&infoBuffer;
+            		return sizeof(infoBuffer); //OPTION_GET_REPORT_LENGTH_INFO;
             	}else if(rq->wLength.word == OPTION_GET_REPORT_LENGTH_TOGGLE_BOOTMAPPER){
             	    static bool gIsBootloader;
             	    if(isBootMapper()){
