@@ -178,11 +178,14 @@ void i2cWaitForComplete(u08 *status)
 	// wait for i2c interface to complete operation
 //	while( !(inb(TWCR) & BV(TWINT)) );
     // 슬래이브가 연결되어 있지 않다면 무한 루프가 발생하므로 통신이 지연되면 중단시킨다.
+    // 기다리는 한도는 I2C_WAIT_LOOPS 번(약 5ms)이다. 2.0.0 까지는 0x9F 번(약 0.1ms)이었는데, 밑판 LED 칩은
+    // LED 를 켜는 동안 SCL 을 붙잡아 두므로(클럭 늘이기) 그보다 오래 걸리는 일이 잦았다. (2.0.1)
+    // 멈춘 것으로 보면 *status 를 I2C_DELAY_MAX 보다 크게 둔다. 부르는 쪽은 그것만 본다.
+    u16 loops = 0;
     *status = 0;
     while( !(inb(TWCR) & BV(TWINT)) ){
-        *status = *status + 1;
-        if(*status > I2C_DELAY_MAX){
-//        	DBG1(0xE1, (uchar *)status, 1);
+        if(++loops > I2C_WAIT_LOOPS){
+            *status = I2C_DELAY_MAX + 1;
             return;
         }
     }

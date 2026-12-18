@@ -151,6 +151,8 @@ void i2cRecoverBus(void);
 
 // no device count
 #define I2C_DELAY_MAX       0x9F
+// i2cWaitForComplete 가 기다리는 최대 횟수. 한 번에 약 10클럭이라 12MHz 에서 약 5ms. (2.0.1)
+#define I2C_WAIT_LOOPS      6000
 
 // types
 typedef enum
