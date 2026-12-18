@@ -35,6 +35,7 @@ void exitLED(void);
 void sleepLED(void);
 void wakeUpLED(void);
 void renderLED(void);
+void refreshLed2(void);
 void setPWM(int xValue);
 
 void turnOnLedAll(void);

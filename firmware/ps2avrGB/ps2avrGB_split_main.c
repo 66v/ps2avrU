@@ -231,6 +231,7 @@ void delegateGetLiveMatrix(uint8_t *xCurrentMatrix, uint8_t *xIsModified){
     // i2c
     uint8_t ret, data;
     uint8_t txdata[3];
+    static uint16_t seenRecoveries = 0;	// LED 를 다시 적용할 때 본 버스 되살림 횟수
 
 	// initialize things, just to make sure
 	// - it's not appreciably faster to skip this, and it takes care of the
@@ -240,6 +241,12 @@ void delegateGetLiveMatrix(uint8_t *xCurrentMatrix, uint8_t *xIsModified){
 
 	// 반대쪽 절반이 응답하는지 기록한다. 응답하다가 끊기면 횟수를 센다. (bm info 로 본다)
 	if (ret == I2C_OK) {
+		// 반대쪽이 다시 응답하거나 그 사이 버스를 되살렸으면 LED 모드를 처음부터 다시 적용한다.
+		// 끊긴 동안 보낸 LED 데이터는 사라졌을 수 있다. (2.0.1)
+		if (!(i2cDiag.flags & I2C_DIAG_RESPONDING) || i2cDiag.recoveries != seenRecoveries) {
+			seenRecoveries = i2cDiag.recoveries;
+			refreshLed2();
+		}
 		i2cDiag.flags |= I2C_DIAG_RESPONDING;
 	} else if (i2cDiag.flags & I2C_DIAG_RESPONDING) {
 		i2cDiag.flags &= ~I2C_DIAG_RESPONDING;

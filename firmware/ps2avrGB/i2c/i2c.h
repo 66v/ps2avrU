@@ -124,6 +124,9 @@
  */
 #define I2C_DIAG_MARKER			0xD1	// 이 묶음이 있다는 표시
 #define I2C_DIAG_RESPONDING		0x01	// flags: 지난 스캔에서 반대쪽이 응답했다
+#define I2C_DIAG_LED_LEFT		0x02	// flags: 왼쪽 LED 칩(0xB0)이 마지막 LED 데이터를 받았다
+#define I2C_DIAG_LED_RIGHT		0x04	// flags: 오른쪽 LED 칩(0xB8)이 마지막 LED 데이터를 받았다
+#define I2C_DIAG_LED_SENT		0x08	// flags: 켜진 뒤 LED 데이터를 한 번이라도 보냈다 (없으면 위 두 값은 뜻이 없다)
 #define I2C_DIAG_SPLIT			0x80	// flags: 반대쪽 절반이 있는 스플릿 펌웨어다
 
 // 실패한 단계 (lastStep)

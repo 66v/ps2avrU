@@ -1197,6 +1197,17 @@ static void setLed2State(void){
 
 }
 
+/*
+ * 지금 LED 모드를 처음부터 다시 적용해 두 LED 칩에 다시 보낸다. (2.0.1)
+ * 반대쪽 절반이 다시 연결되거나 I2C 버스를 되살린 뒤 부른다. 그 사이 보낸 LED 데이터는
+ * 중간에 끊겼거나 전원이 꺼진 칩에 가서 사라졌을 수 있다. 한 가지 색처럼 한 번만 보내는
+ * 모드는 다시 보내지 않으면 그 상태로 남는다.
+ */
+void refreshLed2(void){
+	_hasRgbModeChanged = true;
+	_fnlockLedChanged = true;	// fn lock 색을 쓰는 중이면 그 색을 다시 보낸다
+}
+
 static void sendI2c(void){
 
 #if HAS_RGB_LED //FIRMWARE == FIRMWARE_GB
@@ -1206,9 +1217,16 @@ static void sendI2c(void){
          *
          */
         uint8_t gLengthHalf = i2cLength >> 1;
+        uint8_t gFlags = I2C_DIAG_LED_SENT;
         i2cLength = i2cLength - gLengthHalf;
-        i2cMasterSendNI(TARGET_ADDR, i2cLength, (u08 *)ledModified);
-        i2cMasterSendNI(TARGET_ADDR_SPLIT, gLengthHalf, (u08 *)ledModified+i2cLength);
+        // 두 LED 칩이 받았는지 기록한다. (bm info 로 본다, 2.0.1)
+        if (i2cMasterSendNI(TARGET_ADDR, i2cLength, (u08 *)ledModified) == I2C_OK) {
+            gFlags |= I2C_DIAG_LED_LEFT;
+        }
+        if (i2cMasterSendNI(TARGET_ADDR_SPLIT, gLengthHalf, (u08 *)ledModified+i2cLength) == I2C_OK) {
+            gFlags |= I2C_DIAG_LED_RIGHT;
+        }
+        i2cDiag.flags = (i2cDiag.flags & ~(I2C_DIAG_LED_LEFT | I2C_DIAG_LED_RIGHT)) | gFlags;
     #else
         i2cMasterSendNI(TARGET_ADDR, i2cLength, (u08 *)ledModified);
 
