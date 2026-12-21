@@ -37,6 +37,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "hardwareinfo.h"
 #include "deviceid.h"
 #include "i2c/i2c.h"
+#include "usbmain.h"
 
 /* ------------------------------------------------------------------------- */
 /* ----------------------------- USB interface ----------------------------- */
@@ -365,12 +366,15 @@ usbMsgLen_t usbFunctionSetup(uint8_t data[8]) {
             		// report led2 info
             	    // 설정 정보 뒤에 반대쪽 절반과의 통신 상태를 붙인다(2.0.1). size 값은 설정 정보의 크기(53)
             	    // 그대로라서 예전 클라이언트는 뒤를 읽지 않는다. 요청 길이(100) 안에 들어간다.
+            	    // 그 뒤에 자동 복구 기록 8바이트를 붙인다(2.0.2, usbmain.h).
             	    static struct {
             	        option_info_t options;
             	        i2c_diag_t i2c;
+            	        recovery_diag_t recovery;
             	    } infoBuffer;
             	    getOptions(&infoBuffer.options);
             	    infoBuffer.i2c = i2cDiag;
+            	    infoBuffer.recovery = recoveryDiag;
 #ifdef SPLIT
             	    infoBuffer.i2c.flags |= I2C_DIAG_SPLIT;
 #endif

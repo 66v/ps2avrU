@@ -140,7 +140,9 @@ endif
 # --------------------
 
 #linker flags
-	LDFLAGS += -Wl,-Map=$(TRG).map,--cref -Wl,-u,vfprintf -lprintf_min
+# printf 를 부르는 코드가 없는데 -u,vfprintf 가 vfprintf 를 억지로 넣어 약 850바이트를 차지했다. (2.0.2 에서 뺌)
+# printf 를 쓰는 코드가 생기면 링커가 알아서 넣는다.
+	LDFLAGS += -Wl,-Map=$(TRG).map,--cref -lprintf_min
 #	LDFLAGS = -Wl,-Map=$(TRG).map,--cref -lm
 # 	KEYMAP_ADDRESS = 0x6500
 # 	LDFLAGS += -Wl,--section-start=.key_matrix_basic=$(KEYMAP_ADDRESS)

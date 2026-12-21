@@ -41,6 +41,7 @@
 #define EEPROM_MACRO			421	// ~996
 #define EEPROM_LED2_COLOR_KEY1	997	// 3byte ~999
 #define EEPROM_DEVICE_ID        1000 // 8byte ~1007  키보드 고유 ID (2.0.0~, deviceid.h)
-// 1008~1023 : 16bytes
+#define EEPROM_RECOVERY         1008 // 5byte ~1012  자동 복구 기록 (2.0.2~, usbmain.h 의 recovery_diag_t 앞 5바이트)
+// 1013~1023 : 11bytes
 
 #endif

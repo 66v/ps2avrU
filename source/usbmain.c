@@ -220,7 +220,9 @@
 #include <util/delay.h>
 
 #include <avr/wdt.h>
+#include <avr/eeprom.h>
 #include "usbdrv/usbdrv.h"
+#include "eeprominfo.h"
 
 #include "hardwareinfo.h"
 #include "keymatrix.h"
@@ -260,6 +262,108 @@ static uint8_t _initState = INIT_INDEX_NOT_INIT;     // set 1 when HID init
 static uint8_t _ledInitState = INIT_LED_INDEX_NOT_INIT;
 static int initCount = 0;
 static bool _usbReset = false;
+
+// ------------------------------------------------------------------ 자동 복구 (2.0.2, usbmain.h 참고)
+recovery_diag_t recoveryDiag;
+
+// 메인 루프가 돌고 있다는 표시. 칩을 다시 시작해도 RAM 에 남는다(.noinit).
+// 워치독으로 다시 시작했는데 이 값이 그대로면 멈춰서 다시 시작한 것이다.
+// 일부러 다시 시작할 때(부트로더로 갈 때 등)는 지운다. 전원을 새로 넣으면 WDRF 가 꺼지므로 세지 않는다.
+#define HANG_TOKEN  0x5AC3
+static uint16_t _hangToken __attribute__((section(".noinit")));
+
+#define STALL_FIRST_MS      3000    // 키 보고가 이만큼 쌓여 있으면 다시 연결한다 (SOF 1개 = 1ms)
+#define STALL_LIMIT_MAX     48000   // 이어지면 두 배씩 늘린다: 3, 6, 12, 24, 48초
+static uint16_t _stallMs = 0;
+static uint16_t _stallLimit = STALL_FIRST_MS;
+// 켜진 뒤 PC 가 키 보고를 한 번이라도 가져갔는가. 그 전에는 다시 연결하지 않는다.
+// 보고를 아예 가져가지 않는 BIOS 등에서 키보드가 계속 끊겼다 붙는 일을 막는다.
+static bool _stallArmed = false;
+
+// 두 횟수는 여기서 멈춘다. 같은 일이 끝없이 되풀이돼도 EEPROM 을 닳게 하지 않는다.
+#define RECOVERY_COUNT_MAX  1000
+
+// V-USB 의 USB 주소 (usbdrv.c). 다시 연결할 때 0 으로 돌린다.
+extern uchar usbDeviceAddr;
+extern uchar usbNewDeviceAddr;
+extern volatile schar usbRxLen;
+
+void prepareIntentionalReset(void){
+    _hangToken = 0;
+}
+
+static void saveRecovery(void){
+    eeprom_update_block(&recoveryDiag, (void *)EEPROM_RECOVERY, RECOVERY_EEPROM_SIZE);
+}
+
+static void startRecovery(void){
+    uint8_t gFlags = MCUCSR;
+    MCUCSR = 0;
+
+    eeprom_read_block(&recoveryDiag, (const void *)EEPROM_RECOVERY, RECOVERY_EEPROM_SIZE);
+    if(recoveryDiag.marker != RECOVERY_DIAG_MARKER){
+        recoveryDiag.marker = RECOVERY_DIAG_MARKER;
+        recoveryDiag.stalls = 0;
+        recoveryDiag.hangs = 0;
+    }
+    recoveryDiag.resetFlags = gFlags;
+
+    if((gFlags & (1 << WDRF)) && _hangToken == HANG_TOKEN && recoveryDiag.hangs < RECOVERY_COUNT_MAX){
+        ++recoveryDiag.hangs;
+        saveRecovery();
+    }
+    _hangToken = HANG_TOKEN;
+}
+
+// USB 선을 250ms 넘게 끊는다(fake USB disconnect). 그동안 워치독은 계속 달랜다. 인터럽트는 막은 채로 부른다.
+static void holdUsbDisconnected(void){
+    uchar i = 0;
+    usbDeviceDisconnect();
+    do{
+        wdt_reset();
+        _delay_ms(1);
+    }while(--i);
+}
+
+// 가져가지 않은 키 보고를 버리고 USB 를 다시 연결한다. PC 는 처음 꽂힌 장치처럼 다시 연결한다.
+static void reconnectUsb(void){
+    cli();
+    holdUsbDisconnected();
+    usbTxLen1 = USBPID_NAK;
+    usbTxLen3 = USBPID_NAK;
+    // PC 가 보내는 USB 리셋을 놓쳐도 주소 0 으로 다시 연결되게 V-USB 가 리셋 때 하는 일을 미리 한다.
+    usbDeviceAddr = 0;
+    usbNewDeviceAddr = 0;
+    usbRxLen = 0;
+    usbDeviceConnect();
+    sei();
+}
+
+// SOF 를 본 루프마다 부른다. PC 가 USB 신호(SOF, 1ms 마다)는 보내는데 키 보고를 가져가지 않는지 본다.
+// 보고가 쌓여 있는 동안 메인 루프는 usbPoll 만 돌아 1ms 보다 훨씬 자주 돌므로, 부를 때마다 1ms 로 센다.
+static void watchReportStall(void){
+    if(usbInterruptIsReady()){
+        // 기다리던 보고를 가져갔으면 기다리는 시간을 처음으로 돌린다.
+        if(_stallMs != 0){
+            _stallLimit = STALL_FIRST_MS;
+            _stallArmed = true;
+        }
+        _stallMs = 0;
+        return;
+    }
+    if(++_stallMs < _stallLimit || !_stallArmed) return;
+
+    // 이어서 일어난 것은 EEPROM 에 한 번만 센다. (PC 가 계속 가져가지 않아도 EEPROM 을 닳게 하지 않는다)
+    if(_stallLimit == STALL_FIRST_MS && recoveryDiag.stalls < RECOVERY_COUNT_MAX){
+        ++recoveryDiag.stalls;
+        saveRecovery();
+    }
+    if(_stallLimit < STALL_LIMIT_MAX) _stallLimit <<= 1;
+    if(recoveryDiag.reconnects != 0xFF) ++recoveryDiag.reconnects;
+    _stallMs = 0;
+
+    reconnectUsb();
+}
 
 static void clearReportBuffer(void);
 #if !USB_COUNT_SOF
@@ -474,7 +578,9 @@ static void wake_up_signal(void)
  */
 void usb_main(void) {
 
-    // USB Reset by device only required on Watchdog Reset         
+    startRecovery();
+
+    // USB Reset by device only required on Watchdog Reset
     P2U_PS2_PORT &= ~((1 << P2U_PS2_CLOCK_PIN)|(1 << P2U_PS2_DATA_PIN)); // input:tri-state     output:low                 
     P2U_USB_CFG_DDR &= ~((1 << P2U_USB_CFG_DPLUS_BIT)|(1 << P2U_USB_CFG_DMINUS_BIT));// input, remove USB reset condition
 
@@ -484,12 +590,7 @@ void usb_main(void) {
 
     if( eeprom_read_byte((uint8_t *)EEPROM_USB_COMPATIBILITY) == 0x00 )
     {
-        usbDeviceDisconnect();  /* do this while interrupts are disabled */
-        uchar   i = 0;
-        do{             /* fake USB disconnect for > 250 ms */
-            wdt_reset();
-            _delay_ms(1);
-        }while(--i);
+        holdUsbDisconnected();  /* do this while interrupts are disabled */
     }
 
     usbDeviceConnect();
@@ -511,7 +612,12 @@ void usb_main(void) {
     int suspendCount = 0;
 #endif
 
+    // 메인 루프가 2초 넘게 돌지 않으면 칩을 다시 시작한다. (2.0.2)
+    wdt_enable(WDTO_2S);
+
     for(;;){
+
+        wdt_reset();
 
         /*
          * USB3.0 + win10의 경우 usbDeviceConnect() 딜레이가 있으면 일부 장치에서 인식이 되지않아 이를 제거
@@ -522,6 +628,7 @@ void usb_main(void) {
         {
             cli();
 
+            prepareIntentionalReset();
             usbDeviceDisconnect();
             wdt_enable(WDTO_250MS);
             for(;;);
@@ -537,6 +644,8 @@ void usb_main(void) {
 
             wakeUp();
 
+            watchReportStall();
+
         } else if(_usbReset == true){
             _isSuspended = false;
             usbSofCount = 1;
@@ -551,6 +660,7 @@ void usb_main(void) {
             }
             if (_isSuspended == false && suspendCount > 1000 && isReleaseAll()) {
                 _isSuspended = true;
+                _stallMs = 0;   // 절전 전에 센 시간을 깨어난 뒤로 넘기지 않는다 (2.0.2)
 
                 sleep();
             }

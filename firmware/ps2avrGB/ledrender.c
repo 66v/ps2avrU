@@ -31,6 +31,7 @@
 #if HAS_RGB_LED
 #include <avr/wdt.h>
 #include "usbdrv/usbdrv.h"
+#include "usbmain.h"
 #endif
 
 #define RGB_MODE_OFF        0
@@ -1352,6 +1353,7 @@ static void __fadeLED2(void){
 		{
 		    __turnOffLed2();
 #if HAS_RGB_LED
+            prepareIntentionalReset();  // 부트로더로 가는 것은 멈춤이 아니다 (2.0.2)
             usbDeviceDisconnect();
             wdt_enable(WDTO_15MS);
             for(;;);
