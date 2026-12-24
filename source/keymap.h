@@ -35,7 +35,10 @@
 // KEY_MAX 보다 작으므로 일반 키로 다루지 않도록 isMacroKey() 로 먼저 가른다.
 #define KEY_CST_MAC13   177
 #define KEY_CST_MAC20   184
-// undefined : 185~188, 239
+// 퀵 매크로 13~16 (2.1.0). 1~12 는 201~212.
+#define KEY_MAC13       185
+#define KEY_MAC16       188
+// undefined : 239
 
 enum {  // for macro
 

@@ -11,6 +11,8 @@
 #include <string.h>
 
 #include "fncontrol.h"
+#include "hardwareinfo.h"
+#include "quickmacro.h"
 #include "keymap.h"
 #include "keymatrix.h"
 #include "ledrender.h"
@@ -155,7 +157,7 @@ bool applyFN(uint8_t xKeyidx, uint8_t xCol, uint8_t xRow, bool xIsDown) {
 			  }
              return 0;
         }else if(_isDownQuickMacro && isEepromMacroKey(xKeyidx)){
-            _quickMacroIndex = xKeyidx - KEY_MAC1; 
+            _quickMacroIndex = macroIndexOfKey(xKeyidx) - CUSTOM_MACRO_NUM;  // Qck Macro13~16(185~188, 2.1.0) 도 센다
             _isReadyQuickMacro = true;
             return 0;
         }else if(xKeyidx == EXTRA_FN){

@@ -110,16 +110,26 @@ bool isMacroKey(uint8_t xKeyidx){
 		return true;
 	}
 #endif
+#if QUICK_MACRO_NUM > 12
+	if(xKeyidx >= KEY_MAC13 && xKeyidx <= KEY_MAC16){
+		return true;
+	}
+#endif
 	return false;
 
 }
 
 // 매크로 키의 매크로 번호. 0 ~ CUSTOM_MACRO_NUM-1 은 커스텀 매크로, 그 뒤는 퀵 매크로(번호 - CUSTOM_MACRO_NUM).
-// 커스텀 매크로 13~20(2.1.0)은 키 번호가 1~12 와 떨어져 있어(177~184) 따로 계산한다.
+// 커스텀 매크로 13~20(177~184)과 퀵 매크로 13~16(185~188)은 2.1.0 에서 더한 것이라 키 번호가 떨어져 있어 따로 계산한다.
 uint8_t macroIndexOfKey(uint8_t xKeyidx){
 #if CUSTOM_MACRO_NUM > 12
 	if(xKeyidx >= KEY_CST_MAC13 && xKeyidx <= KEY_CST_MAC20){
 		return 12 + (xKeyidx - KEY_CST_MAC13);
+	}
+#endif
+#if QUICK_MACRO_NUM > 12
+	if(xKeyidx >= KEY_MAC13 && xKeyidx <= KEY_MAC16){
+		return CUSTOM_MACRO_NUM + 12 + (xKeyidx - KEY_MAC13);
 	}
 #endif
 	if(xKeyidx >= KEY_MAC1){
@@ -132,6 +142,11 @@ bool isEepromMacroKey(uint8_t xKeyidx){
 	if(xKeyidx >= KEY_MAC1 && xKeyidx <= KEY_MAC12){
 		return true;
 	}
+#if QUICK_MACRO_NUM > 12
+	if(xKeyidx >= KEY_MAC13 && xKeyidx <= KEY_MAC16){
+		return true;
+	}
+#endif
 	return false;
 
 }
@@ -159,12 +174,29 @@ uint8_t applyMacro(uint8_t xKeyidx){
 	return 0;
 }
 
-// 칸 xSlot 의 xOffset 번째 바이트가 있는 EEPROM 주소.
+// 칸 xSlot 의 xOffset 번째 바이트가 있는 EEPROM 주소. (hardwareinfo.h 의 QUICK_MACRO_NUM 설명)
+// 퀵 매크로 자리 912바이트를 예전 순서(76바이트 묶음마다 앞 48바이트는 EEPROM_MACRO, 뒤 28바이트는
+// EEPROM_MACRO_EXTRA)로 이어 붙이고, 그 안에서 56 × xSlot + xOffset 번째 바이트를 찾는다.
+// xSlot 이 QUICK_MACRO_NUM 이면 표시 자리(896–911)다.
 static uint8_t *quickMacroAddress(uint8_t xSlot, uint8_t xOffset){
-    if(xOffset >= MACRO_SIZE_MAX){
-        return (uint8_t *)(EEPROM_MACRO_EXTRA + (MACRO_EXTRA_SIZE_MAX * xSlot) + (xOffset - MACRO_SIZE_MAX));
+    uint16_t gAt = (uint16_t)xSlot * QUICK_MACRO_SLOT_SIZE + xOffset;
+    uint8_t gChunk = gAt / MACRO_TOTAL_SIZE_MAX;
+    uint8_t gIn = gAt - (uint16_t)gChunk * MACRO_TOTAL_SIZE_MAX;
+    if(gIn >= MACRO_SIZE_MAX){
+        return (uint8_t *)(EEPROM_MACRO_EXTRA + (MACRO_EXTRA_SIZE_MAX * gChunk) + (gIn - MACRO_SIZE_MAX));
     }
-    return (uint8_t *)(EEPROM_MACRO + (MACRO_SIZE_MAX * xSlot) + xOffset);
+    return (uint8_t *)(EEPROM_MACRO + (MACRO_SIZE_MAX * gChunk) + gIn);
+}
+
+// "16칸 배치로 썼다"는 표시. 설정 프로그램(Bootmapper-Rust)의 custom_layout::QUICK_V2_MARKER 와 같아야 한다.
+static const char _quickLayoutMarker[QUICK_MACRO_MARKER_SIZE] PROGMEM = "BM-QCKMAC-16x56!";
+
+// 키보드에서 녹화하면 16칸 배치로 쓰므로 표시를 적는다. 이미 있으면 EEPROM 을 다시 쓰지 않는다.
+static void markQuickMacroLayout(void){
+    uint8_t i;
+    for(i = 0; i < QUICK_MACRO_MARKER_SIZE; ++i){
+        eeprom_update_byte(quickMacroAddress(QUICK_MACRO_NUM, i), pgm_read_byte(&_quickLayoutMarker[i]));
+    }
 }
 
 uint8_t readQuickMacroByte(uint8_t xSlot, uint8_t xOffset){
@@ -172,7 +204,7 @@ uint8_t readQuickMacroByte(uint8_t xSlot, uint8_t xOffset){
 }
 
 static bool isLastSlot(void){
-    return _recordSlot + 1 >= MACRO_NUM;
+    return _recordSlot + 1 >= QUICK_MACRO_NUM;
 }
 
 static uint8_t countHeldModifiers(void){
@@ -189,19 +221,20 @@ static uint8_t countHeldModifiers(void){
 static uint8_t getRecordRoom(void){
     if(!isLastSlot()) return 255;
     // 칸의 첫 자리는 머리표가 쓴다.
-    return MACRO_TOTAL_SIZE_MAX - (_recordOffset == 0 ? 1 : _recordOffset);
+    return QUICK_MACRO_SLOT_SIZE - (_recordOffset == 0 ? 1 : _recordOffset);
 }
 
 // 한 바이트를 쓴다. 칸의 첫 바이트면 머리표를 먼저 쓰고, 칸이 넘치면 다음 칸으로 넘어간다.
 // 부르는 쪽이 getRecordRoom() 으로 자리가 있는지 먼저 본다.
 static void writeRecordByte(uint8_t xByte){
     if(_recordOffset == 0){
+        markQuickMacroLayout();
         eeprom_update_byte(quickMacroAddress(_recordSlot, 0), QUICK_MACRO_HEAD_START);
         _recordOffset = 1;
     }
     // 마지막 칸이 아니면 칸의 마지막 자리에 "다음 칸에서 이어짐"을 쓰고 다음 칸으로 넘어간다.
     // 다음 칸에 무엇이 있었든 덮어쓴다.
-    if(_recordOffset == MACRO_TOTAL_SIZE_MAX - 1 && !isLastSlot()){
+    if(_recordOffset == QUICK_MACRO_SLOT_SIZE - 1 && !isLastSlot()){
         eeprom_update_byte(quickMacroAddress(_recordSlot, _recordOffset), QUICK_MACRO_NEXT);
         ++_recordSlot;
         eeprom_update_byte(quickMacroAddress(_recordSlot, 0), QUICK_MACRO_HEAD_CONTINUE);
@@ -277,7 +310,7 @@ static uint8_t putMacro(uint8_t xKeyidx, uint8_t xIsDown){
 // 녹화를 마친다. 아무것도 녹화하지 않았으면 칸을 비운다.
 static void finishRecording(void){
     uint8_t i;
-	if(_macroIndex >= MACRO_NUM) return;
+	if(_macroIndex >= QUICK_MACRO_NUM) return;
 
     if(_recordSlot == _macroIndex && _recordOffset == 0){
         eeprom_update_byte(quickMacroAddress(_macroIndex, 0), QUICK_MACRO_END);
@@ -289,7 +322,7 @@ static void finishRecording(void){
             }
         }
         _heldModifiers = 0;
-        if(_recordOffset < MACRO_TOTAL_SIZE_MAX){
+        if(_recordOffset < QUICK_MACRO_SLOT_SIZE){
             eeprom_update_byte(quickMacroAddress(_recordSlot, _recordOffset), QUICK_MACRO_END);
         }
     }

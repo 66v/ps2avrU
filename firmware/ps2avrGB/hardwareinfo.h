@@ -64,6 +64,17 @@
 #define MACRO_EXTRA_SIZE_MAX_HALF 14
 #define MACRO_TOTAL_SIZE_MAX 76
 #define MACRO_TOTAL_SIZE_MAX_HALF 38
+/*
+	퀵 매크로의 칸 (2.1.0). EEPROM 의 퀵 매크로 자리는 그대로(EEPROM_MACRO 12 × 48 + EEPROM_MACRO_EXTRA 12 × 28
+	= 912바이트)이고, 이것을 이어 붙인 912바이트(예전의 12칸 × 76바이트 순서)를 16칸 × 56바이트로 다시 나눈다.
+	칸 s 의 o 번째 바이트는 이어 붙인 자리의 56 × s + o 번째다(quickmacro.c 의 quickMacroAddress).
+	마지막 16바이트(896–911)는 "16칸 배치로 썼다"는 표시 자리다. 설정 프로그램이 올릴 때와 키보드에서 녹화할 때 적는다.
+	설정 프로그램이 읽고 쓰는 방법(예전 12칸 × 48 + 28 단위)은 바뀌지 않는다.
+	!! 2.0.x 에서 올리면 예전 12칸 배치가 남으므로 Bootmapper-Rust 1.1.0 으로 옮긴다.
+*/
+#define QUICK_MACRO_NUM         16
+#define QUICK_MACRO_SLOT_SIZE   56
+#define QUICK_MACRO_MARKER_SIZE 16
 
 // flash macro
 /*

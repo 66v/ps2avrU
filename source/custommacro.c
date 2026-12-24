@@ -80,7 +80,7 @@ bool hasCustomMacroAt(uint8_t xMacroIndex){
 
     if(xMacroIndex >= CUSTOM_MACRO_NUM)    // eeprom macro
     {
-        gKeyidx = eeprom_read_byte((uint8_t *)(EEPROM_MACRO+(MACRO_SIZE_MAX * (xMacroIndex - CUSTOM_MACRO_NUM))));
+        gKeyidx = readQuickMacroByte(xMacroIndex - CUSTOM_MACRO_NUM, 0);
     }else{
         gKeyidx = pgm_read_byte((uint8_t*)CUSTOM_MACRO_ADDRESS+(CUSTOM_MACRO_SIZE_MAX * xMacroIndex));
     }
@@ -134,7 +134,7 @@ static bool isOverSize(void)
     if(_currentMacroIndex >= CUSTOM_MACRO_NUM )
     {   // eeprom
     // extra macro 를 포함한 사이즈
-        return MACRO_TOTAL_SIZE_MAX <= macroCounter;
+        return QUICK_MACRO_SLOT_SIZE <= macroCounter;
     }
     else
     {
@@ -187,12 +187,8 @@ static void pushNextKeyIndex(void){
         if(_currentMacroIndex >= CUSTOM_MACRO_NUM )
         {   // eeprom
             // macroCounter 가 MACRO_SIZE_MAX보다 크거나 같다면 extra macro 를 이용한다.
-            if(macroCounter >= MACRO_SIZE_MAX) {
-                gKeyindex = eeprom_read_byte((uint8_t *)(EEPROM_MACRO_EXTRA + (MACRO_EXTRA_SIZE_MAX * (_currentMacroIndex-CUSTOM_MACRO_NUM)) - MACRO_SIZE_MAX + macroCounter++));
-            }
-            else {                
-                gKeyindex = eeprom_read_byte((uint8_t *)(EEPROM_MACRO + (MACRO_SIZE_MAX * (_currentMacroIndex-CUSTOM_MACRO_NUM)) + macroCounter++));
-            }
+            // 퀵 매크로 칸은 2.1.0 부터 56바이트이고 EEPROM 의 두 자리에 걸쳐 있다(quickmacro.c 의 quickMacroAddress).
+            gKeyindex = readQuickMacroByte(_currentMacroIndex - CUSTOM_MACRO_NUM, macroCounter++);
             gDownDelay = 0;
         }else{
             gKeyindex = pgm_read_byte((uint8_t*)CUSTOM_MACRO_ADDRESS + (CUSTOM_MACRO_SIZE_MAX * _currentMacroIndex) + macroCounter++);
@@ -253,7 +249,7 @@ static void pushNextQuickMacroStep(void){
     uint8_t gByte;
 
     while(1){
-        if(macroCounter >= MACRO_TOTAL_SIZE_MAX){  // 칸을 다 채운 매크로는 끝 표시가 없다.
+        if(macroCounter >= QUICK_MACRO_SLOT_SIZE){  // 칸을 다 채운 매크로는 끝 표시가 없다.
             finishQuickMacro();
             return;
         }
@@ -275,7 +271,7 @@ static void pushNextQuickMacroStep(void){
             _isWaitingForEmptyQueue = true;
             return;
         }else if(gByte == QUICK_MACRO_NEXT
-                && gSlot + 1 < MACRO_NUM
+                && gSlot + 1 < QUICK_MACRO_NUM
                 && readQuickMacroByte(gSlot + 1, 0) == QUICK_MACRO_HEAD_CONTINUE){
             ++gSlot;
             ++_currentMacroIndex;
