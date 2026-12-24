@@ -15,7 +15,11 @@
 
 // #include "print.h"
 #include "quickmacro.h"
+#include "hardwareinfo.h"
 #include "keymap.h"
+#ifndef CUSTOM_MACRO_NUM
+#error "CUSTOM_MACRO_NUM 이 필요하다 (hardwareinfo.h)"
+#endif
 #include "keymatrix.h"
 #include "keyindex.h"
 #include "ps2avru_util.h"
@@ -101,8 +105,27 @@ bool isMacroKey(uint8_t xKeyidx){
 	if(xKeyidx >= KEY_CST_MAC1 && xKeyidx <= KEY_MAC12){
 		return true;
 	}
+#if CUSTOM_MACRO_NUM > 12
+	if(xKeyidx >= KEY_CST_MAC13 && xKeyidx <= KEY_CST_MAC20){
+		return true;
+	}
+#endif
 	return false;
 
+}
+
+// 매크로 키의 매크로 번호. 0 ~ CUSTOM_MACRO_NUM-1 은 커스텀 매크로, 그 뒤는 퀵 매크로(번호 - CUSTOM_MACRO_NUM).
+// 커스텀 매크로 13~20(2.1.0)은 키 번호가 1~12 와 떨어져 있어(177~184) 따로 계산한다.
+uint8_t macroIndexOfKey(uint8_t xKeyidx){
+#if CUSTOM_MACRO_NUM > 12
+	if(xKeyidx >= KEY_CST_MAC13 && xKeyidx <= KEY_CST_MAC20){
+		return 12 + (xKeyidx - KEY_CST_MAC13);
+	}
+#endif
+	if(xKeyidx >= KEY_MAC1){
+		return CUSTOM_MACRO_NUM + (xKeyidx - KEY_MAC1);
+	}
+	return xKeyidx - KEY_CST_MAC1;
 }
 
 bool isEepromMacroKey(uint8_t xKeyidx){
@@ -120,7 +143,7 @@ uint8_t applyMacro(uint8_t xKeyidx){
 
 	if(isMacroKey(xKeyidx)){
 		if(!isActiveMacro()){
-		    gMacroIndex = xKeyidx - KEY_CST_MAC1;
+		    gMacroIndex = macroIndexOfKey(xKeyidx);
 		    if(hasCustomMacroAt(gMacroIndex)){
                 clearMacroPressedBuffer();
                 readCustomMacroAt(gMacroIndex);

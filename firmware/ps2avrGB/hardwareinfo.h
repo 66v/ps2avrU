@@ -67,11 +67,18 @@
 
 // flash macro
 /*
-	2048 flash space
-	12 macros
-	42 keycodes per macro
+	0x6800 ~ 0x6FE0 (2016 bytes). 0x7000 부터는 부트로더라 더 늘릴 수 없다.
+	2.0.2 까지: 12칸 × 168바이트(84단계).
+	2.1.0 부터: 20칸 × 100바이트(50단계). 같은 자리를 더 잘게 나눴다. 긴 매크로는 칸 이어 쓰기로 다음 칸에 잇는다.
+	            앞 2000바이트만 쓰고 뒤 16바이트는 비워 둔다.
+	!! 2.0.x 에서 올리면 예전 칸 배치의 바이트를 새 배치로 읽으므로, 매크로를 새 배치로 다시 올려야 한다.
+	   (Bootmapper-Rust 1.1.0 이 예전 파일을 새 배치로 바꿔 올린다)
 */
-#define CUSTOM_MACRO_NUM 12
-#define CUSTOM_MACRO_SIZE_MAX 			168 // = 42 * 4
+#define CUSTOM_MACRO_NUM 20
+#define CUSTOM_MACRO_SIZE_MAX 			100 // = 50 * 2 (키, 쉬는 시간)
+// 설정 프로그램이 커스텀 매크로 영역을 읽는 단위. 칸 크기와 상관없이 0x6800 부터 168바이트씩 12번(2016바이트)
+// 읽게 해서, 칸 배치가 바뀌어도 읽는 방법은 2.0.x 와 같다. (vusb.c 의 OPTION_GET_REPORT_LENGTH_MACRO1~12)
+#define CUSTOM_MACRO_READ_CHUNK         168
+#define CUSTOM_MACRO_READ_CHUNKS        12
 
 #endif

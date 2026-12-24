@@ -31,7 +31,11 @@
 #define KEY_LED2        241		// bottom led
 #define KEY_QUICK_DELAY 240     // 퀵 매크로 녹화 중에 누를 때마다 0.5초 쉼을 더한다. 녹화 중이 아니면 아무 일도 하지 않는다.
 #define KEY_ESC_TILDE   176
-// undefined : 177~188, 239
+// 커스텀 매크로 13~20 (2.1.0). 1~12 의 번호(189~200) 뒤에는 퀵 매크로가 붙어 있어 비어 있던 177~184 를 쓴다.
+// KEY_MAX 보다 작으므로 일반 키로 다루지 않도록 isMacroKey() 로 먼저 가른다.
+#define KEY_CST_MAC13   177
+#define KEY_CST_MAC20   184
+// undefined : 185~188, 239
 
 enum {  // for macro
 

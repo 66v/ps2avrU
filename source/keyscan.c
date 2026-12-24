@@ -111,8 +111,10 @@ static void putChangedKey(uint8_t xKeyidx, bool xIsDown, uint8_t xCol, uint8_t x
 
     if(isFnKey(xKeyidx)) return;
             
-    if(xIsDown && applyMacro(xKeyidx)) {
-        // 매크로 실행됨;
+    // 매크로 키는 누를 때 매크로를 시작하고, 뗄 때는 키 입력으로 보내지 않는다.
+    // 커스텀 매크로 13~20(2.1.0, 177~184)은 KEY_MAX 보다 작아서, 그대로 두면 일반 키처럼 보내진다.
+    if(isMacroKey(xKeyidx)) {
+        if(xIsDown) applyMacro(xKeyidx);
         return;
     }
 

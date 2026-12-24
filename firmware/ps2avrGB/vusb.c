@@ -398,10 +398,11 @@ usbMsgLen_t usbFunctionSetup(uint8_t data[8]) {
                     usbMsgPtr = (usbMsgPtr_t)(KEYMAP_ADDRESS + (ROWS * COLUMNS * (rq->wLength.word - OPTION_GET_REPORT_LENGTH_KEYMAP_LAYER1)));
                     return OPTION_GET_REPORT_LENGTH_KEYMAP;
                 }else if(rq->wLength.word >= OPTION_GET_REPORT_LENGTH_MACRO1 && rq->wLength.word <= OPTION_GET_REPORT_LENGTH_MACRO12){
-                    // cst macro
+                    // cst macro: 칸이 아니라 영역을 168바이트씩 읽는다. 칸 배치(2.1.0 부터 20칸 × 100바이트)는
+                    // 설정 프로그램이 펌웨어 버전을 보고 나눈다. (hardwareinfo.h 의 CUSTOM_MACRO_READ_CHUNK)
                     usbMsgFlags = USB_FLG_MSGPTR_IS_ROM;
-                    usbMsgPtr = (usbMsgPtr_t)(CUSTOM_MACRO_ADDRESS+(CUSTOM_MACRO_SIZE_MAX * (rq->wLength.word - OPTION_GET_REPORT_LENGTH_MACRO1)));
-                    return CUSTOM_MACRO_SIZE_MAX;
+                    usbMsgPtr = (usbMsgPtr_t)(CUSTOM_MACRO_ADDRESS+(CUSTOM_MACRO_READ_CHUNK * (rq->wLength.word - OPTION_GET_REPORT_LENGTH_MACRO1)));
+                    return CUSTOM_MACRO_READ_CHUNK;
 
                 }else if(rq->wLength.word == OPTION_GET_OPTION_INDEX_DUALACTION){
                     // dual action

@@ -59,6 +59,8 @@ void printString(const char *xString);
 // 매크로 등록중인지 확인;
 bool isMacroKey(uint8_t xKeyidx);
 bool isEepromMacroKey(uint8_t xKeyidx);
+// 매크로 키의 매크로 번호 (커스텀 0~, 퀵은 CUSTOM_MACRO_NUM~). isMacroKey() 인 키에만 쓴다.
+uint8_t macroIndexOfKey(uint8_t xKeyidx);
 // 매크로 적용됐으면 1, 아니면 0 반환;
 uint8_t applyMacro(uint8_t xKeyidx);
 uint8_t putKeyindex(uint8_t xKeyidx, uint8_t xCol, uint8_t xRow, uint8_t xIsDown);

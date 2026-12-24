@@ -9,6 +9,7 @@
 #include "keydownbuffer.h"
 #include "ps2avru_util.h"
 #include "dualaction.h"
+#include "quickmacro.h"
 #include "oddebug.h"
 
 // findIndex/delete 가 문자열처럼 다루므로 끝 표시(0) 자리를 하나 더 둔다.
@@ -37,7 +38,8 @@ void pushDownBuffer(uint8_t xKeyidx, bool xIsDown){
 		    ++_downCount;
 //		    DBG1(0xE0, (uchar *)&_downCount, 6);
 //	            gLen = strlen((char *)_downBuffer);
-			if (_downBufferIndex >= DOWN_BUFFER_SIZE || xKeyidx >= KEY_MAX) { // too many keycodes
+			// 매크로 키는 담지 않는다. 커스텀 매크로 13~20(2.1.0)은 KEY_MAX 보다 작다.
+			if (_downBufferIndex >= DOWN_BUFFER_SIZE || xKeyidx >= KEY_MAX || isMacroKey(xKeyidx)) { // too many keycodes
 //				DBG1(0x39, (uchar *)&_downBuffer, DOWN_BUFFER_SIZE);
 			} else {
 //	                append(reportBuffer, xKeyidx);
